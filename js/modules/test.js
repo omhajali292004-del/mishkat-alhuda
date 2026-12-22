@@ -109,7 +109,7 @@ export async function mount(view) {
     const q = quiz.qs[quiz.i];
     const [s0, a0] = q.keys[0];
     const sur = meta.surahs[s0 - 1];
-    const lead = q.display.slice(0, Math.min(4, q.display.length)).map(d => d.w).join(' ');
+    const lead = q.display.slice(0, Math.min(4, q.display.length)).map((d, i) => esc(d.w) + (i < 3 ? endOf(q, i) : '')).join(' ');
     view.innerHTML = `
     <div class="tq">
       <header class="tq-head">
@@ -120,7 +120,7 @@ export async function mount(view) {
       <div class="tq-dots" aria-hidden="true">${quiz.qs.map((_, i) => `<i class="${i < quiz.i ? 'done' : i === quiz.i ? 'now' : ''}"></i>`).join('')}</div>
       <section class="tq-prompt">
         <div class="tq-label">ابدأ من قوله تعالى</div>
-        <div class="tq-lead quran">${esc(lead)} …</div>
+        <div class="tq-lead quran">${lead} …</div>
         <button class="btn sm ghost" id="qHear">${icon('play')}<span>اسمع المطلع</span></button>
       </section>
       <section class="tq-mic">
@@ -150,11 +150,15 @@ export async function mount(view) {
     $$('[data-self]').forEach(b => b.onclick = () => { q.score = +b.dataset.self; q.err = b.dataset.self === '1' ? 0 : b.dataset.self === '0.7' ? 2 : 5; q.done = true; next(); });
   }
 
+  // فاصل الآية برقمها بعد آخر كلمة منها، وعنوان السورة عند الانتقال إلى سورة جديدة
+  const lastOf = (q, i) => { const d = q.display[i], n = q.display[i + 1]; return !n || n.a !== d.a || n.s !== d.s; };
+  const endOf = (q, i) => lastOf(q, i) ? ` <span class="aya-end" aria-label="نهاية الآية ${arNum(q.display[i].a)}">${arNum(q.display[i].a)}</span>` : '';
+  const headOf = (q, i) => { const d = q.display[i]; return i && d.s !== q.display[i - 1].s ? `<span class="aya-sura">سورة ${esc(meta.surahs[d.s - 1].ar)}</span>` : ''; };
   function paint(q) {
     $('#qText').innerHTML = q.display.map((d, i) => {
       const m = q.marks[i];
       const cls = m === 1 ? 'ok' : m === -1 ? 'bad' : (cfg.hidden && !q.revealed && i >= 4 ? 'hidden' : '');
-      return `<span class="w ${cls} ${i === q.ptr && listening ? 'cur' : ''}">${esc(d.w)}</span>`;
+      return `<span class="w ${cls} ${i === q.ptr && listening ? 'cur' : ''}">${esc(d.w)}</span>${endOf(q, i)}`.replace(/^/, () => headOf(q, i));
     }).join(' ');
     const ok = q.marks.filter(x => x === 1).length;
     $('#qScore').textContent = `صحيح ${arNum(ok)} / ${arNum(q.display.length)}`;

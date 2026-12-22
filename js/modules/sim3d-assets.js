@@ -370,7 +370,7 @@ export class Person {
       ph.skirt += ph.skirtV * dt;
     }
     ph.last = p.clone(); ph.yaw = yaw; ph.t += dt;
-    const breathe = Math.sin(ph.t * 1.6) * 0.006 * (1 - Math.min(1, ph.v));
+    const breathe = this.calm ? 0 : Math.sin(ph.t * 1.6) * 0.006 * (1 - Math.min(1, ph.v));
     this.model.rotation.set(ph.pitch + breathe, 0, ph.lean);
     if (this.bones.skirtF) {
       const qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), ph.skirt);

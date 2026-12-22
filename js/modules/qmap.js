@@ -3,8 +3,8 @@
 //  اكتب أي كلمة ← يُستخرج جذرها من المعجم الصرفي للقرآن ← تُجمع آياتها ←
 //  تُحسب العلاقات آلياً بتقاطع الآيات مع: القصص، والموضوعات، والإيمانيات،
 //  والكلمات المقترنة بها (أكثر الجذور وروداً معها مرجّحة بندرتها).
-//  العرض: شجرة بسيطة واضحة — الكلمة في المركز تتفرع منها أربعة فروع كبيرة
-//  (الآيات، القصص، الموضوعات، الإيمانيات)، وكل عنصر زر كبير يفتح تفاصيله.
+//  العرض: سماء فيها الكلمة نجم وسط ما يقترن بها، ثم توزيعها على أجزاء المصحف،
+//  ثم قائمة واحدة مرتبة: الآيات أو القصص أو الموضوعات أو الإيمانيات.
 // =====================================================================
 import { local, Q, store, $, $$, esc, arNum, normAr, toast } from '../core/util.js';
 import { STORIES, TOPICS } from '../data/quranmap.js';
@@ -13,7 +13,7 @@ import { icon } from '../core/icons.js';
 let DB = null; // يُبنى مرة واحدة
 async function loadDB() {
   if (DB) return DB;
-  const [R, meta, uth, simple] = await Promise.all([local('quran/roots.json'), Q.meta(), Q.uthmani(), Q.simple()]);
+  const [R, meta, uth, simple, pj] = await Promise.all([local('quran/roots.json'), Q.meta(), Q.uthmani(), Q.simple(), Q.pagejuz()]);
   const offs = []; let n = 0; meta.surahs.forEach(s => { offs.push(n); n += s.ayahs; });
   const keyOf = []; meta.surahs.forEach((s, i) => { for (let a = 1; a <= s.ayahs; a++) keyOf.push([i + 1, a]); });
   const idx = (s, a) => offs[s - 1] + a - 1;
@@ -30,7 +30,7 @@ async function loadDB() {
     if (tp.re) normWords.forEach((ws, i) => { if (ws.some(w => tp.re.test(w))) set.add(i); });
     return { ...tp, kind: 'topic', set };
   });
-  return (DB = { R, meta, uth, simple, keyOf, idx, N, ayahRoots, normWords, stories, topics });
+  return (DB = { R, meta, pj, uth, simple, keyOf, idx, N, ayahRoots, normWords, stories, topics });
 }
 
 // عدد الآيات بصيغة عربية سليمة
@@ -69,24 +69,19 @@ function related(db, set, list, skipId) {
 
 export async function mount(view, ctx) {
   view.innerHTML = `
-  <div class="page-head"><h1>العلاقات القرآنية</h1><p>اكتب كلمة من القرآن لترى آياتها، والقصص والموضوعات والمعاني الإيمانية المتصلة بها، في خريطة واضحة.</p></div>
-  <div class="card qm-search">
-    <form class="search-in" id="qmForm"><span aria-hidden="true">${icon('search')}</span><input type="search" id="qmQ" placeholder="مثال: صبر، صدقة، تقوى، رحمة، شكر…" autocomplete="off" enterkeyhint="search"><button class="btn primary sm">اكتشف</button></form>
-    <div class="chips" id="qmEx" style="margin-top:8px">${['صبر', 'صدقة', 'تقوى', 'رحمة', 'شكر', 'توبة', 'نور', 'ماء', 'علم', 'جنة'].map(w => `<button class="chip" data-w="${w}">${w}</button>`).join('')}</div>
-    <div class="qm-crumbs small" id="qmCrumbs"></div>
-  </div>
-  <section class="qt" id="qmTree" aria-live="polite"></section>
-  <section class="card qm-detail" id="qmPanel" hidden></section>`;
+  <div class="page-head"><h1>العلاقات القرآنية</h1><p>اكتب كلمة، فترى ما يقترن بها، وأين جاءت، وما يتصل بها من قصص ومعانٍ.</p></div>
+  <form class="search-in" id="qmForm"><span aria-hidden="true">${icon('search')}</span><input type="search" id="qmQ" placeholder="صبر، تقوى، رحمة…" aria-label="كلمة من القرآن" autocomplete="off" enterkeyhint="search"><button class="btn primary sm">اكتشف</button></form>
+  <div class="chips scroll qc-ex" id="qmEx">${['صبر', 'صدقة', 'تقوى', 'رحمة', 'شكر', 'توبة', 'نور', 'ماء', 'علم', 'جنة'].map(w => `<button class="chip" data-w="${w}">${w}</button>`).join('')}</div>
+  <section class="qc-sky" id="qmTree" aria-live="polite"><p class="qc-wait">نجمع الآيات…</p></section>
+  <section id="qmBody"></section>
+  <div class="mr-shade" id="qmShade" hidden></div><section class="mr-sheet qc-sheet" id="qmPanel" hidden></section>`;
 
   const db = await loadDB();
   const tree = $('#qmTree'), panel = $('#qmPanel');
   let center = null, trail = [];
-  const BR = [
-    { k: 'ayat', title: 'الآيات', icon: 'mushaf', sub: 'مواضع الكلمة وجذرها ومشتقاتها' },
-    { k: 'story', title: 'القصص القرآنية', icon: 'scroll', sub: 'قصص يتكرر فيها هذا المعنى' },
-    { k: 'topic', title: 'الموضوعات القرآنية', icon: 'compass', sub: 'موضوعات تتصل بالكلمة' },
-    { k: 'faith', title: 'الإيمانيات', icon: 'sparkle', sub: 'معانٍ إيمانية مرتبطة بها' },
-  ];
+  const BR = [['ayat', 'الآيات'], ['story', 'القصص'], ['topic', 'الموضوعات'], ['faith', 'الإيمانيات']];
+  let tab = 'ayat', juz = 0, shown = 8;
+  const shade = $('#qmShade'), shut = () => { panel.hidden = shade.hidden = true; }; shade.onclick = shut;
 
   // ---------- مراكز الاستكشاف ----------
   function centerRoot(root, label, lemma = null) {
@@ -99,44 +94,47 @@ export async function mount(view, ctx) {
   function explore(c, push = true) {
     center = c;
     if (push) { trail = trail.filter(t => !(t.kind === c.kind && t.id === c.id)); trail.push(c); if (trail.length > 6) trail.shift(); }
-    $('#qmCrumbs').innerHTML = trail.length > 1 ? 'مسار الاستكشاف: ' + trail.map((t, i) => `<button class="link" data-tr="${i}">${esc(t.label)}</button>`).join(' ← ') : '';
+    juz = 0; shown = 8; tab = 'ayat'; $$('#qmEx .chip').forEach(x => x.classList.toggle('on', x.dataset.w === c.label));
     store.set('qmLast', { kind: c.kind, id: c.id, label: c.label });
-    draw();
-    panel.hidden = true;
+    shut(); draw();
   }
 
-  // ---------- الرسم: شجرة بفروع أربعة ----------
+  // ---------- سماء الكلمة: الكلمة نجم في الوسط، وما يقترن بها نجوم حولها ----------
   let items = {};
+  const juzOf = (i) => { const [s, a] = db.keyOf[i]; return db.pj[s - 1][a - 1][1]; };
   function draw() {
-    const c = center, skip = c.kind === 'root' ? null : c.id;
-    const ay = [...c.set].sort((a, b) => a - b);
-    const pickAy = ay.length <= 6 ? ay : Array.from({ length: 6 }, (_, i) => ay[Math.floor(i * (ay.length - 1) / 5)]);
-    items = {
-      ayat: pickAy.map(i => { const [s, a] = db.keyOf[i]; return { type: 'ayah', i, label: `${db.meta.surahs[s - 1].ar.replace(/[\u064B-\u0652\u0670]/g, '')} : ${arNum(a)}`, preview: db.simple[s - 1][a - 1] }; }),
-      story: related(db, c.set, db.stories, skip).slice(0, 6).map(o => ({ type: 'ref', ref: o.x, label: o.x.title, c: o.c })),
-      topic: related(db, c.set, db.topics.filter(x => x.cat === 'topic'), skip).slice(0, 6).map(o => ({ type: 'ref', ref: o.x, label: o.x.title, c: o.c })),
-      faith: related(db, c.set, db.topics.filter(x => x.cat === 'faith'), skip).slice(0, 6).map(o => ({ type: 'ref', ref: o.x, label: o.x.title, c: o.c })),
-    };
-    const co = c.kind === 'text' ? [] : coRoots(db, c.set, c.root).slice(0, 8);
-    const nS = new Set(ay.map(i => db.keyOf[i][0])).size;
+    const c = center, skip = c.kind === 'root' ? null : c.id, ay = [...c.set].sort((a, b) => a - b);
+    const rel = (L) => related(db, c.set, L, skip).map(o => ({ ref: o.x, label: o.x.title, c: o.c })).sort((a, b) => b.c - a.c);
+    items = { ayat: ay, story: rel(db.stories), topic: rel(db.topics.filter(x => x.cat === 'topic')), faith: rel(db.topics.filter(x => x.cat === 'faith')) };
+    const co = coRoots(db, c.set, c.root).slice(0, 8), mx = Math.max(1, ...co.map(o => o.c)), nS = new Set(ay.map(i => db.keyOf[i][0])).size;
+    // مواضع النجوم: بيضة مناسبة لعرض الجوال، والأقوى أقرب
+    const pos = co.map((o, i) => { const a = -Math.PI / 2 + (i + .5) * Math.PI * 2 / co.length, k = 1 - .16 * (o.c / mx); return [50 + Math.cos(a) * 37 * k, 50 + Math.sin(a) * 40 * k]; });
+    let sd = 7; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;
     tree.innerHTML = `
-      <div class="qt-root">
-        <div class="qt-core"><span class="qt-word">${esc(c.label)}</span><span class="qt-sub">${esc(c.sub)}</span>
-          <span class="qt-count">${ayatN(c.set.size)} في ${arNum(nS)} ${nS > 2 && nS <= 10 ? 'سور' : 'سورة'}</span></div>
-      </div>
-      <div class="qt-trunk" aria-hidden="true"></div>
-      <div class="qt-branches">${BR.map(b => `
-        <article class="qt-br br-${b.k}">
-          <header><span class="qt-ic" aria-hidden="true">${icon(b.icon)}</span><div><h3>${esc(b.title)}</h3><small>${esc(b.sub)}</small></div>
-            ${b.k === 'ayat' ? `<button class="btn sm ghost" data-allayat>الكل (${arNum(c.set.size)})</button>` : ''}</header>
-          <div class="qt-leaves">${items[b.k].length ? items[b.k].map((it, i) => `
-            <button class="qt-leaf" data-b="${b.k}" data-i="${i}">
-              <b>${esc(it.label)}</b>${it.type === 'ayah' ? `<span class="qt-prev">${esc(it.preview.split(' ').slice(0, 7).join(' '))}…</span>` : `<span class="qt-n">${ayatN(it.c)}</span>`}
-            </button>`).join('') : `<p class="muted small">لا يوجد ارتباط واضح في هذا الفرع.</p>`}</div>
-        </article>`).join('')}
-      </div>
-      ${co.length ? `<div class="qt-co"><span class="muted small">كلمات تقترن بها كثيراً — انقر لاستكشافها:</span> ${co.map(o => `<button class="chip" data-root="${esc(o.r)}">${esc(db.R.lem[o.r]?.[0] || o.r)}</button>`).join('')}</div>` : ''}`;
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${[...Array(46)].map(() => `<circle cx="${(rnd() * 100).toFixed(1)}" cy="${(rnd() * 100).toFixed(1)}" r="${(.12 + rnd() * .3).toFixed(2)}" fill="#fff" opacity="${(.15 + rnd() * .5).toFixed(2)}"/>`).join('')}
+        ${pos.map(([x, y], i) => { const n = pos[(i + 1) % pos.length]; return `<path d="M${x} ${y}L${n[0]} ${n[1]}" class="w"/><path d="M50 50L${x} ${y}" class="l" style="stroke-width:${(1 + co[i].c / mx * 2.6).toFixed(1)}px"/>`; }).join('')}</svg>
+      <button class="qc-core" data-allayat><svg viewBox="-50 -50 100 100" aria-hidden="true"><path d="M0-48L14-34H34V-14L48 0 34 14V34H14L0 48-14 34H-34V14L-48 0-34-14V-34H-14Z"/><circle r="31"/></svg><b>${esc(c.label)}</b></button>
+      ${co.map((o, i) => `<button class="qc-star" data-root="${esc(o.r)}" style="left:${pos[i][0]}%;top:${pos[i][1]}%;--d:${i * 45}ms;--s:${(9 + o.c / mx * 11).toFixed(0)}px"><i></i><b>${esc(db.R.lem[o.r]?.[0] || o.r)}</b><small>${arNum(o.c)}</small></button>`).join('')}
+      ${co.length ? '' : '<p class="qc-none">لا كلمات تقترن بها كثيراً.</p>'}
+      ${trail.length > 1 ? `<nav class="qc-trail" aria-label="مسارك">${trail.map((t, i) => `<button data-tr="${i}" class="${t === c ? 'on' : ''}">${esc(t.label)}</button>`).join('')}</nav>` : ''}`;
     tree.classList.remove('in'); void tree.offsetWidth; tree.classList.add('in');
+    const J = Array(31).fill(0); ay.forEach(i => J[juzOf(i)]++); const jm = Math.max(...J);
+    $('#qmBody').innerHTML = `
+      <p class="qc-sub">${esc(c.sub)}${co.length ? '. اضغط أي نجم تنتقل إليه، والرقم عدد الآيات التي تجمعهما.' : ''}</p>
+      <div class="mr-stats"><div><b>${arNum(ay.length)}</b><small>${ay.length > 2 && ay.length < 11 ? 'آيات' : 'آية'}</small></div><div><b>${arNum(nS)}</b><small>${nS > 2 && nS < 11 ? 'سور' : 'سورة'}</small></div><div><b>${arNum(J.indexOf(jm))}</b><small>أكثر جزء ذُكرت فيه</small></div></div>
+      <h2 class="mt-h">أين جاءت في المصحف؟</h2>
+      <div class="qc-juz" id="qcJ">${J.slice(1).map((n, i) => `<button data-j="${i + 1}" ${n ? '' : 'disabled'} aria-label="الجزء ${arNum(i + 1)}: ${ayatN(n)}"><i style="height:${n ? 10 + n / jm * 90 : 3}%"></i>${(i + 1) % 5 === 0 || !i ? `<small>${arNum(i + 1)}</small>` : ''}</button>`).join('')}</div>
+      <div class="qc-tabs" id="qcT" role="tablist">${BR.map(([k, n]) => `<button role="tab" data-k="${k}">${n}<small>${arNum(items[k].length)}</small></button>`).join('')}</div>
+      <div id="qcL"></div>`;
+    list();
+  }
+  function list() {
+    $$('#qcT button').forEach(b => { b.classList.toggle('on', b.dataset.k === tab); b.setAttribute('aria-selected', b.dataset.k === tab); }); $$('#qcJ button').forEach(b => b.classList.toggle('on', +b.dataset.j === juz));
+    const box = $('#qcL'), L = items[tab];
+    if (tab === 'ayat') {
+      const F = juz ? L.filter(i => juzOf(i) === juz) : L;
+      box.innerHTML = `${juz ? `<p class="mr-cap">الجزء ${arNum(juz)}: ${ayatN(F.length)}<button class="mr-lnk" data-nj>كل الأجزاء</button></p>` : ''}${ayahList(F, center.root, shown)}`;
+    } else { const m = Math.max(1, ...L.map(o => o.c)); box.innerHTML = L.length ? `<div class="qc-rel">${L.map((o, i) => `<button data-i="${i}"><span class="n">${arNum(i + 1)}</span><span><b>${esc(o.label)}</b><small>${ayatN(o.c)} تجمعهما</small><i style="--w:${Math.round(o.c / m * 100)}%"></i></span>${icon('next')}</button>`).join('')}</div>` : '<div class="empty">لا ارتباط واضح في هذا القسم.</div>'; }
   }
 
   // ---------- التفاصيل ----------
@@ -152,14 +150,13 @@ export async function mount(view, ctx) {
   function ayahList(list, root, limit = 30) {
     const hl = rootHighlighter(root);
     return `<ol class="qm-ayat">${list.slice(0, limit).map(i => { const [s, a] = db.keyOf[i]; return `<li><p class="quran">${db.uth[s - 1][a - 1].split(' ').map(hl).join(' ')} ﴿${arNum(a)}﴾</p>
-      <div class="row small"><span class="muted">${esc(db.meta.surahs[s - 1].ar)} : ${arNum(a)}</span><span class="spacer"></span><a class="btn sm ghost" href="#mushaf-${s}:${a}">افتح في المصحف</a></div></li>`; }).join('')}</ol>
+      <div class="row small"><span class="muted">${esc(db.meta.surahs[s - 1].ar)}</span><span class="spacer"></span><a class="btn sm ghost" href="#mushaf-${s}:${a}">في المصحف</a></div></li>`; }).join('')}</ol>
       ${list.length > limit ? `<button class="btn sm" data-more="${limit}">عرض المزيد (${arNum(list.length - limit)})</button>` : ''}`;
   }
   function showPanel(head, list, root) {
     panelList = list; panelRoot = root;
-    panel.hidden = false;
-    panel.innerHTML = `<div class="row"><span class="spacer"></span><button class="btn sm ghost" data-close aria-label="إغلاق">${icon('x')}<span>إغلاق</span></button></div>${head}<h4>${ayatN(list.length)}</h4>${ayahList(list, root)}`;
-    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    panel.hidden = shade.hidden = false; panel.scrollTop = 0;
+    panel.innerHTML = `<div class="mr-grab"></div><button class="qc-x" data-close aria-label="إغلاق">${icon('x')}</button>${head}<h4>${ayatN(list.length)}</h4>${ayahList(list, root)}`;
   }
   const placesTxt = (r) => r.at ? `<p class="small">المواضع: ${r.at.map(x => { const [s, rg] = x.split(':'); return `<a href="#mushaf-${s}:${rg.split('-')[0]}">${esc(db.meta.surahs[s - 1].ar)} ${arNum(rg.replace('-', '–'))}</a>`; }).join('، ')}</p>` : '';
   function showAll() {
@@ -174,7 +171,6 @@ export async function mount(view, ctx) {
   }
   function showLeaf(b, i) {
     const it = items[b][i], c = center;
-    if (it.type === 'ayah') { const [s, a] = db.keyOf[it.i]; return showPanel(`<h3>${esc(db.meta.surahs[s - 1].ar)} : ${arNum(a)}</h3>`, [it.i], c.root); }
     const r = it.ref, both = [...r.set].filter(x => c.set.has(x)).sort((a, b2) => a - b2);
     showPanel(`<h3>${esc(r.title)}</h3><p>${esc(r.d || '')}</p>
       <p class="muted small">يجتمع مع «${esc(c.label)}» في ${ayatN(both.length)}.</p>${placesTxt(r)}
@@ -183,19 +179,22 @@ export async function mount(view, ctx) {
 
   // ---------- التفاعل ----------
   tree.addEventListener('click', (e) => {
-    const lf = e.target.closest('.qt-leaf'); if (lf) return showLeaf(lf.dataset.b, +lf.dataset.i);
-    if (e.target.closest('[data-allayat]') || e.target.closest('.qt-core')) return showAll();
-    const rt = e.target.closest('[data-root]'); if (rt) return explore(centerRoot(rt.dataset.root, rt.textContent.trim()));
+    const rt = e.target.closest('[data-root]'); if (rt) return explore(centerRoot(rt.dataset.root, rt.querySelector('b').textContent.trim()));
+    const tr = e.target.closest('[data-tr]'); if (tr) return explore(trail[+tr.dataset.tr], false);
+    if (e.target.closest('[data-allayat]')) showAll();
+  });
+  $('#qmBody').addEventListener('click', (e) => {
+    const j = e.target.closest('[data-j]'), k = e.target.closest('[data-k]'), i = e.target.closest('[data-i]'), m = e.target.closest('[data-more]');
+    if (j) { juz = juz === +j.dataset.j ? 0 : +j.dataset.j; tab = 'ayat'; shown = 8; list(); } else if (k) { tab = k.dataset.k; list(); } else if (i) showLeaf(tab, +i.dataset.i); else if (m) { shown += 20; list(); } else if (e.target.closest('[data-nj]')) { juz = 0; list(); }
   });
   panel.addEventListener('click', (e) => {
-    if (e.target.closest('[data-close]')) { panel.hidden = true; return; }
+    if (e.target.closest('[data-close]')) { shut(); return; }
     const wd = e.target.closest('[data-widen]'); if (wd) return explore(centerRoot(wd.dataset.widen, db.R.lem[wd.dataset.widen]?.[0] || wd.dataset.widen));
     const lm = e.target.closest('[data-lem]'); if (lm && !lm.disabled) return explore(centerRoot(db.R.lemRoot[lm.dataset.lem], lm.dataset.lem, lm.dataset.lem));
-    const gf = e.target.closest('[data-go-ref]'); if (gf) { const [k, id] = gf.dataset.goRef.split(':'); explore(centerOf(refBy(k, id))); tree.scrollIntoView({ behavior: 'smooth' }); return; }
+    const gf = e.target.closest('[data-go-ref]'); if (gf) { const [k, id] = gf.dataset.goRef.split(':'); explore(centerOf(refBy(k, id))); scrollTo({ top: 0, behavior: 'smooth' }); return; }
     const mo = e.target.closest('[data-more]');
     if (mo) { const lim = +mo.dataset.more + 30; panel.querySelector('.qm-ayat')?.remove(); mo.insertAdjacentHTML('beforebegin', ayahList(panelList, panelRoot, lim)); mo.remove(); }
   });
-  $('#qmCrumbs').addEventListener('click', (e) => { const b = e.target.closest('[data-tr]'); if (b) explore(trail[+b.dataset.tr], false); });
   function search(q) {
     const f = findRoot(db, q);
     if (f) return explore(centerRoot(f.root, q.trim(), f.lemma && db.R.lemIdx[f.lemma] ? f.lemma : null));

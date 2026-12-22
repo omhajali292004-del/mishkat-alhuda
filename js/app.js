@@ -283,9 +283,9 @@ async function renderHome(view, tried = new Set()) {
   import('./modules/ayyam.js').then(m => {
     const hp = m.hijriParts(), ev = m.eventsFor(hp.m, hp.d);
     const el = $('#homeAyyamT'); if (!el) return;
-    const first = ev.exact[0] || ev.month[0];
+    const first = ev.exact[0] || { t: `حكاية اليوم: ${m.storyOf(hp.m, hp.d).t}`, y: null };
     const yy = (y) => y == null ? '' : y > 0 ? ` (${arNum(y)} هـ)` : ` (${arNum(-y)} ق.هـ)`;
-    el.textContent = first ? `${ev.exact[0] ? '' : 'في هذا الشهر: '}${first.t}${yy(first.y)}` : 'تصفّح وقائع هذا الشهر';
+    el.textContent = `${first.t}${yy(first.y)}`;
   }).catch(() => {});
 
   // لا يتجاوز الدعاء سطرين: إن زاد عن سطرين على هذه الشاشة اختير دعاء أقصر
