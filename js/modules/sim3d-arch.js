@@ -89,7 +89,7 @@ function textTex(lines, { w = 1024, h = 256, bg = '#0d4a37', fg = '#f2d58a', bor
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = border; g.lineWidth = 10; g.strokeRect(10, 10, w - 20, h - 20); g.lineWidth = 3; g.strokeRect(24, 24, w - 48, h - 48);
   g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const [t, y, size, dir] of lines) { g.direction = dir || 'rtl'; let s = size; do { g.font = `bold ${s}px 'Reem Kufi','Noto Naskh Arabic','Tajawal',sans-serif`; s -= 4; } while (g.measureText(t).width > w - 90 && s > 20); g.fillText(t, w / 2, h * y); }
+  for (const [t, y, size, dir] of lines) { g.direction = dir || 'rtl'; let s = size; do { g.font = `bold ${s}px 'Amiri','Noto Naskh Arabic','Tajawal',sans-serif`; s -= 4; } while (g.measureText(t).width > w - 90 && s > 20); g.fillText(t, w / 2, h * y); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
@@ -495,3 +495,102 @@ export function minaTents(scene, list) {
 export const masonry = (mat) => patch(mat, 'masonry', (sh) => { SURF_V(sh); sh.fragmentShader = SURF_F + sh.fragmentShader.replace('#include <map_fragment>', /* glsl */`{ vec2 p = fxUV(), b = vec2(p.x / 1.1 + .5 * mod(floor(p.y / .55), 2.), p.y / .55); vec2 f = min(fract(b), 1. - fract(b)) * vec2(1.1, .55); float r = fxH(floor(b)); diffuseColor.rgb = mix(vec3(.40,.37,.33), vec3(.60,.56,.50), r * .7 + .3 * fxF(p * 3.)) * (1. - .45 * (1. - smoothstep(.012, .05, min(f.x, f.y)))); }`); });
 export const rockFace = (mat) => patch(mat, 'rockface', (sh) => { SURF_V(sh); sh.fragmentShader = SURF_F + sh.fragmentShader.replace('#include <map_fragment>', /* glsl */`{ vec3 q = vWP; float a = fxF(q.xz * .35 + q.y * .2), b = fxF(q.xy * 1.4 + a * 3.), c = fxN(q.zy * 9.); diffuseColor.rgb = mix(vec3(.23,.19,.155), vec3(.55,.47,.38), a * .55 + b * .5) * (.82 + .3 * c); }`); });
 export { Bag, std, M4 as mtx, carved as carve };
+
+
+// ---------------------------------------------------------------------
+//  مقام إبراهيم كما هو في صحن المطاف اليوم: قاعدة مستديرة من رخام كرارة الأبيض محلّاة
+//  بالجرانيت الأخضر، وهيكل نحاسي مذهّب بشبك داخلي، وقبة بلورية (ارتفاعها 1.30 م وقطرها
+//  80 سم) فوق الحجر الذي فيه أثر القدمين، وتاج مقبّب مضلّع يعلوه هلال.
+// ---------------------------------------------------------------------
+export function maqamIbrahim(canvasTex) {
+  const G = new THREE.Group(), V2 = (x, y) => new THREE.Vector2(x, y);
+  const M = (c, o) => new THREE.MeshStandardMaterial({ color: c, ...o });
+  const gold = M(0xffc850, { metalness: .82, roughness: .3, emissive: 0x4a2c00, emissiveIntensity: .55 }), goldD = M(0xa87420, { metalness: 1, roughness: .38 }), marble = M(0xf6f4ef, { roughness: .22 }), green = M(0x1f4a38, { roughness: .2, metalness: .1 });
+  const add = (g, m, y = 0, sh = true) => { const o = new THREE.Mesh(g, m); o.position.y = y; o.castShadow = sh; o.receiveShadow = true; G.add(o); return o; };
+  const lathe = (pts, m, seg = 64) => add(new THREE.LatheGeometry(pts.map(p => V2(...p)), seg), m);
+  // القاعدة
+  lathe([[0, 0], [.80, 0], [.80, .07], [.76, .10], [.70, .13], [.665, .17], [.655, .62], [.675, .66], [.72, .70], [.735, .74], [.735, .79], [.70, .82], [.56, .83], [0, .83]], marble);
+  lathe([[.803, .025], [.803, .06]], green); lathe([[.662, .215], [.6605, .285]], green); lathe([[.66, .53], [.6585, .60]], green);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, p = add(new THREE.BoxGeometry(.20, .17, .012), green, .407); p.position.x = Math.sin(a) * .657; p.position.z = Math.cos(a) * .657; p.rotation.y = a; const q = add(new THREE.BoxGeometry(.15, .12, .012), marble, .407); q.position.x = Math.sin(a) * .662; q.position.z = Math.cos(a) * .662; q.rotation.y = a; }
+  // الهيكل المذهّب: حلقتان وثمانية أعمدة وعقود
+  lathe([[.60, .83], [.615, .86], [.60, .89], [.585, .92], [.555, .925], [.55, .83]], gold);
+  const R = .565, y0 = .92, y1 = 2.06;
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2, x = Math.sin(a) * R, z = Math.cos(a) * R;
+    const c = add(new THREE.LatheGeometry([[.030, 0], [.030, .04], [.019, .07], [.017, .52], [.027, .55], [.017, .58], [.016, 1.0], [.026, 1.05], [.030, 1.14]].map(p => V2(...p)), 10), gold, y0); c.position.x = x; c.position.z = z;
+    // عقد بين كل عمودين
+    const pts = []; for (let k = 0; k <= 16; k++) { const t = k / 16, b = a + (t * .8 + .1) * Math.PI / 4, s = Math.sin(t * Math.PI), yy = 1.80 + .19 * s ** .55 + (t > .4 && t < .6 ? .035 * (1 - Math.abs(t - .5) * 10) : 0); pts.push(new THREE.Vector3(Math.sin(b) * R, yy, Math.cos(b) * R)); }
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, .011, 6), gold);
+  }
+  // الشبك المذهّب أسفل الزجاج وأعلاه
+  const lat = canvasTex(1024, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#f2c55c'; g.lineWidth = 7; for (let x = -128; x < w + 128; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 64, h); g.moveTo(x + 64, 0); g.lineTo(x, h); g.stroke(); } g.fillStyle = '#f2c55c'; g.fillRect(0, 0, w, 9); g.fillRect(0, h - 9, w, 9); for (let x = 16; x < w; x += 32) for (const y of [32, 96]) { g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); } });
+  lat.wrapS = THREE.RepeatWrapping; lat.repeat.x = 2;
+  const latM = M(0xffffff, { map: lat, alphaTest: .4, metalness: .85, roughness: .3, side: THREE.DoubleSide });
+  add(new THREE.CylinderGeometry(.552, .552, .25, 48, 1, true), latM, 1.045);
+  // حزام الآية
+  const ay = canvasTex(4096, 256, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0d2a20'); gr.addColorStop(1, '#071a13'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#e9bf58'; g.fillRect(0, 0, w, 16); g.fillRect(0, h - 16, w, 16);
+    g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = "bold 118px 'Amiri','Noto Naskh Arabic',serif";
+    for (let i = 0; i < 3; i++) { const x = w * (i + .5) / 3; g.fillText('﴿وَاتَّخِذُوا مِن مَّقَامِ إِبْرَاهِيمَ مُصَلًّى﴾', x, h / 2 + 4); const s = w * (i + 1) / 3 % w; for (const q of [s, s || w]) { g.save(); g.translate(q, h / 2); g.rotate(Math.PI / 4); g.fillRect(-20, -20, 40, 40); g.restore(); } }
+  });
+  add(new THREE.CylinderGeometry(.612, .60, .17, 64, 1, true), M(0xffffff, { map: ay, metalness: .55, roughness: .36 }), 2.145);
+  lathe([[.57, 2.04], [.62, 2.06], [.612, 2.075]], gold); lathe([[.60, 2.225], [.66, 2.245], [.675, 2.27], [.66, 2.295], [.60, 2.31], [0, 2.31]], gold);
+  // التاج المقبّب المضلّع
+  const prof = [[.60, 0], [.605, .04], [.585, .10], [.545, .17], [.47, .25], [.375, .325], [.28, .38], [.20, .42], [.145, .455], [.12, .49]];
+  const dg = new THREE.LatheGeometry(prof.map(p => V2(...p)), 128), dp = dg.attributes.position;
+  for (let i = 0; i < dp.count; i++) { const x = dp.getX(i), z = dp.getZ(i), a = Math.atan2(x, z), k = 1 - .055 * Math.abs(Math.sin(a * 8)) ** .7 * Math.min(1, Math.hypot(x, z) / .3); dp.setX(i, x * k); dp.setZ(i, z * k); }
+  dg.computeVertexNormals(); add(dg, gold, 2.30);
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, p = add(new THREE.ConeGeometry(.026, .085, 6), gold, 2.345); p.position.x = Math.sin(a) * .645; p.position.z = Math.cos(a) * .645; }
+  lathe([[.12, 2.78], [.15, 2.80], [.12, 2.83], [.055, 2.85], [.05, 2.88], [.085, 2.92], [.095, 2.955], [.08, 2.99], [.035, 3.02], [.03, 3.05], [.045, 3.075], [.02, 3.10], [.012, 3.15], [0, 3.15]], gold, 32);
+  const cr = new THREE.Shape(); cr.absarc(0, 0, .085, -1.25, Math.PI + 1.25, false); cr.absarc(0, .030, .068, Math.PI + 1.02, -1.02, true);
+  const cm = add(new THREE.ExtrudeGeometry(cr, { depth: .016, bevelEnabled: true, bevelSize: .004, bevelThickness: .004, bevelSegments: 2, curveSegments: 24 }), gold, 3.225); cm.position.z = -.008;
+  // البلور
+  const glass = (o) => { const m = new THREE.MeshPhysicalMaterial({ color: 0xeaf6ff, transparent: true, opacity: o, roughness: .03, metalness: 0, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }); m.name = 'glassMq'; return m; };
+  const g1 = add(new THREE.CylinderGeometry(.535, .535, 1.12, 48, 1, true), glass(.10), 1.48, false); g1.renderOrder = 3;
+  const g2 = add(new THREE.LatheGeometry([[.40, 0], [.40, .62], [.39, .80], [.355, .97], [.28, 1.10], [.17, 1.18], [0, 1.21]].map(p => V2(...p)), 48), glass(.16), .84, false); g2.renderOrder = 2;
+  // الحجر وأثر القدمين
+  add(new THREE.CylinderGeometry(.43, .45, .05, 48), goldD, .855);
+  const st = add(new THREE.BoxGeometry(.46, .42, .46, 1, 1, 1), M(0xb98f5d, { roughness: .82 }), 1.09); st.castShadow = false;
+  const silver = M(0xd9d7cf, { metalness: .95, roughness: .28 }), foot = canvasTex(512, 512, (g, w) => {
+    g.fillStyle = '#d8b06a'; g.fillRect(0, 0, w, w); g.strokeStyle = '#8f6d34'; g.lineWidth = 10; g.strokeRect(14, 14, w - 28, w - 28);
+    for (const s of [-1, 1]) { g.save(); g.translate(w / 2 + s * 98, w / 2); g.beginPath(); g.ellipse(0, 0, 66, 176, 0, 0, 7); g.fillStyle = '#e9e6dc'; g.fill(); g.beginPath(); g.ellipse(0, 34, 44, 118, 0, 0, 7); g.ellipse(0, -84, 52, 62, 0, 0, 7); const r = g.createRadialGradient(0, 0, 10, 0, 0, 170); r.addColorStop(0, '#3a2712'); r.addColorStop(1, '#7a5a32'); g.fillStyle = r; g.fill(); g.restore(); }
+  });
+  const top = add(new THREE.BoxGeometry(.48, .03, .48), [silver, silver, M(0xffffff, { map: foot, metalness: .35, roughness: .4 }), silver, silver, silver], 1.31); top.castShadow = false;
+  for (const y of [.89, 1.29]) { const b = add(new THREE.BoxGeometry(.485, .02, .485), silver, y); b.castShadow = false; }
+  G.name = 'MaqamIbrahim'; return G;
+}
+
+
+// ---------------------------------------------------------------------
+//  محطة حافلات: مظلة طويلة ومقاعد ولوحة اسم مضيئة وحافلتان
+// ---------------------------------------------------------------------
+export function busStation(scene, at, name, { canvasTex, rot = 0 } = {}) {
+  const G = new THREE.Group(); G.position.copy(at); G.rotation.y = rot; scene.add(G);
+  const M = (c, o) => new THREE.MeshStandardMaterial({ color: c, roughness: .6, ...o });
+  const white = M(0xf3f4f1, { roughness: .4 }), steel = M(0x8c9496, { metalness: .8, roughness: .35 }), grn = M(0x0f6b4a, { roughness: .4 }), dark = M(0x1c2326, { roughness: .15, metalness: .4 }), road = M(0x4b4e50, { roughness: .95 }), curb = M(0xd9d6cc);
+  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; G.add(o); return o; };
+  box(58, 5, 26, road, 0, -2.42, 11.6); box(58, 5.2, 6.2, curb, 0, -2.38, -3.4); box(58, .2, .5, curb, 0, .1, 24.8);
+  for (let i = -8; i <= 8; i++) box(1.9, .02, .16, white, i * 3.3, .09, 16.4);
+  for (const x of [-26, 26]) { box(.16, 6.4, .16, steel, x, 3.2, -5.4); box(1.7, .1, .28, steel, x, 6.4, -4.7); box(1.2, .05, .22, M(0xfff6dc, { emissive: 0xffedb8, emissiveIntensity: .7 }), x, 6.33, -4.6); }
+  for (let i = -5; i <= 5; i++) box(1.6, .02, .14, white, i * 3, .09, 8.6);
+  // المظلة
+  const cv = new THREE.Shape(); cv.moveTo(-2.6, 0); cv.quadraticCurveTo(-.4, 1.0, 3.2, .45); cv.lineTo(3.2, .6); cv.quadraticCurveTo(-.4, 1.2, -2.6, .16); cv.closePath();
+  const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(cv, { depth: 30, bevelEnabled: false, curveSegments: 14 }), white); roof.rotation.y = -Math.PI / 2; roof.position.set(15, 3.5, -2.6); roof.castShadow = roof.receiveShadow = true; G.add(roof);
+  for (const x of [-13, -6.5, 0, 6.5, 13]) { box(.2, 3.9, .2, steel, x, 1.95, -4.1); box(3.4, .1, .5, M(0xb08a55), x + 1.9 > 14 ? x - 2 : x + 1.9, .66, -3.7); }
+  // اللوحة
+  const tx = canvasTex(1024, 256, (g, w, h) => { g.fillStyle = '#0c5a3e'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8c263'; g.fillRect(0, h - 16, w, 16); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(850, 62, 118, 118, 22); g.fill(); g.fillStyle = '#0c5a3e'; g.beginPath(); g.roundRect(872, 82, 74, 66, 10); g.fill(); g.fillStyle = '#fff'; g.fillRect(880, 90, 58, 26); g.fillStyle = '#0c5a3e'; g.beginPath(); g.arc(888, 158, 9, 0, 7); g.arc(930, 158, 9, 0, 7); g.fill(); g.fillStyle = '#fff'; g.direction = 'rtl'; g.textAlign = 'right'; g.textBaseline = 'middle'; let s = 112; do { g.font = `bold ${s}px 'Amiri','Noto Naskh Arabic',serif`; s -= 4; } while (g.measureText(name).width > 780); g.fillText(name, 820, 122); });
+  const sm = new THREE.MeshStandardMaterial({ map: tx, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: .35, roughness: .5 });
+  const sg = new THREE.Mesh(new THREE.BoxGeometry(11, 2.7, .22), [grn, grn, grn, grn, sm, sm]); sg.position.set(0, 6.0, 0); sg.castShadow = true; G.add(sg); for (const x of [-3.5, 3.5]) box(.16, 1.2, .16, steel, x, 4.5, 0);
+  // الحافلات
+  const bus = (x, z, dir) => {
+    const B = new THREE.Group(); B.position.set(x, .08, z); B.rotation.y = dir; G.add(B); const add = (g, m, a, b, c) => { const o = new THREE.Mesh(g, m); o.position.set(a, b, c); o.castShadow = o.receiveShadow = true; B.add(o); return o; };
+    const s = new THREE.Shape(); s.moveTo(-6, .45); s.lineTo(5.9, .45); s.quadraticCurveTo(6.1, 1.6, 5.8, 3.0); s.quadraticCurveTo(5.6, 3.3, 5.1, 3.3); s.lineTo(-5.8, 3.3); s.quadraticCurveTo(-6.1, 3.2, -6.1, 2.8); s.closePath();
+    add(new THREE.ExtrudeGeometry(s, { depth: 2.36, bevelEnabled: true, bevelSize: .07, bevelThickness: .07, bevelSegments: 3 }), white, 0, 0, -1.18);
+    for (const q of [-1.268, 1.268]) { add(new THREE.BoxGeometry(11.1, 1.15, .02), dark, -.3, 2.25, q); add(new THREE.BoxGeometry(11.9, .26, .022), grn, -.1, 1.1, q); for (let i = -4; i <= 4; i++) add(new THREE.BoxGeometry(.07, 1.15, .03), white, i * 1.25 - .3, 2.25, q); }
+    const f = add(new THREE.BoxGeometry(.05, 1.5, 2.2), dark, 6.0, 2.1, 0); f.rotation.z = .04; add(new THREE.BoxGeometry(5.5, .22, 1.7), white, -1.5, 3.46, 0);
+    for (const a of [-3.8, 3.7]) for (const q of [-1.12, 1.12]) { const t = add(new THREE.CylinderGeometry(.5, .5, .32, 20), M(0x17191a, { roughness: .9 }), a, .5, q); t.rotation.x = Math.PI / 2; const h = add(new THREE.CylinderGeometry(.24, .24, .34, 14), steel, a, .5, q); h.rotation.x = Math.PI / 2; }
+    for (const q of [-.85, .85]) add(new THREE.BoxGeometry(.05, .2, .38), M(0xfff6d8, { emissive: 0xffeeb0, emissiveIntensity: .8 }), 6.12, .95, q);
+  };
+  bus(-8, 2.6, 0); bus(8.2, 2.6, 0); bus(2, 13, Math.PI);
+  G.name = 'BusStation'; return G;
+}

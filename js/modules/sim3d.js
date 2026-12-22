@@ -236,13 +236,25 @@ function label(text, { size = 1, color = '#fff', bg = 'rgba(6,30,22,.78)' } = {}
   const tx = canvasTex(512, 128, (g, w, h) => {
     g.fillStyle = bg; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 26); g.fill();
     g.strokeStyle = '#c9a227'; g.lineWidth = 4; g.stroke();
-    g.fillStyle = color; g.font = "bold 60px 'Reem Kufi','Tajawal',sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
+    g.fillStyle = color; g.font = "bold 62px 'Amiri','Noto Naskh Arabic',serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
     g.fillText(text, w / 2, h / 2 + 4);
   });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true }));
   s.material.toneMapped = false; s.layers.enable(1);   // تُعاد فوق الصورة النهائية فلا تعتمها المؤثرات
   s.scale.set(4 * size, 1 * size, 1); s.renderOrder = 10;
   return s;
+}
+// كلمة «أنت» فوق شخصيتك: تتبعها دائماً وتبقى مقروءة من بعيد
+function youTag(me) {
+  const tx = canvasTex(256, 176, (g, w) => {
+    g.beginPath(); g.moveTo(w / 2 - 20, 118); g.lineTo(w / 2 + 20, 118); g.lineTo(w / 2, 166); g.closePath(); g.fillStyle = '#f3dc9c'; g.fill();
+    g.beginPath(); g.roundRect(18, 10, w - 36, 112, 40); g.fillStyle = '#0b0d0c'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#f3dc9c'; g.stroke();
+    g.fillStyle = '#f3dc9c'; g.font = "bold 86px 'Amiri','Noto Naskh Arabic',serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.fillText('أنت', w / 2, 62);
+  });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true })); s.material.toneMapped = false; s.layers.enable(1); s.center.set(.5, 0); s.renderOrder = 22; s.position.y = 1.98; me.root.add(s);
+  const v = new THREE.Vector3();
+  s.onBeforeRender = (r, sc, cam) => { me.root.getWorldPosition(v); const d = cam.position.distanceTo(v), k = Math.min(9, Math.max(.62, d * .085)); if (Math.abs(s.scale.x - k) > .01) s.scale.set(k, k * .6875, 1); };
+  s.scale.set(.62, .43, 1); return s;
 }
 function lights(scene, { sun = 1.6, sky = 0xbfd8ff, ground = 0x6b5a44, hemi = .9, shadow = true, sunPos = [30, 60, 20], size = 40, sunColor = 0xfff2dd } = {}) {
   const h = new THREE.HemisphereLight(sky, ground, hemi); scene.add(h);
@@ -717,6 +729,12 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   const mq = P.maqam.clone();
   K.updateMatrixWorld(true);
   K.traverse(o => { if (o.isMesh && o.material?.name === 'glass2') new THREE.Box3().setFromObject(o).getCenter(mq); });
+  {
+    // استبدال المجسم القديم للمقام: تُخفى قطعه الواقعة في موضعه ويوضع المجسم الجديد مواجهاً للكعبة
+    const bx = new THREE.Box3(), sz = new THREE.Vector3(), ct = new THREE.Vector3();
+    K.traverse(o => { if (!o.isMesh) return; bx.setFromObject(o); bx.getSize(sz); bx.getCenter(ct); if (Math.hypot(ct.x - mq.x, ct.z - mq.z) < 1.3 && Math.max(sz.x, sz.z) < 3.2) o.visible = false; });
+    const G = ARC.maqamIbrahim(canvasTex); G.position.set(mq.x, 0, mq.z); G.rotation.y = Math.atan2(mq.x, mq.z); scene.add(G);
+  }
   P.maqam.set(mq.x, 0, mq.z);   // المواضع والتسميات تتبع المجسم الظاهر
   const aMq = Math.atan2(-mq.z, mq.x), rMq = Math.hypot(mq.x, mq.z);
   const upd = (dt) => {
@@ -726,6 +744,7 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
       const da = Math.abs(Math.atan2(Math.sin(p.a - aMq), Math.cos(p.a - aMq))), d = p.r - rMq, r = Math.abs(d) < 2 && da < .3 ? p.r + (Math.sign(d) * 2 - d) * ease(1 - da / .3) : p.r;
       let x = Math.cos(p.a) * r, z = -Math.sin(p.a) * r;
       if (hero) { const dx = x - hero.x, dz = z - hero.z, d2 = dx * dx + dz * dz; if (d2 < 2.2) { const d = Math.sqrt(d2) || .01, q = (1.48 - d) / d; x += dx * q; z += dz * q; } }
+      const cl = scene.userData.clear; if (cl) { const dx = x - cl.x, dz = z - cl.z, d2 = dx * dx + dz * dz; if (d2 < cl.r * cl.r) { const d = Math.sqrt(d2) || .01; x = cl.x + dx / d * cl.r; z = cl.z + dz / d * cl.r; } }   // تفسيح مؤقت حول المعلم عند النظر إليه عن قرب
       C.set(i, x, 0, z, p.a, p.s); }
     C.commit();
   };
@@ -1304,7 +1323,7 @@ export async function mount(view, ctx) {
   // ----- مشهد الصلاة -----
   function loadSalah() {
     eng.clear(); buildMosque(eng.scene);
-    const me = makePerson({ robe: 0xf7f5ef }); eng.scene.add(me.root);
+    const me = makePerson({ robe: 0xf7f5ef }); eng.scene.add(me.root); youTag(me);
     const ps = poser(me); ps.now(P.stand);
     // صفّ من المصلين خلف الإمام يتابعونه
     const row = [-1.3, 1.3, -2.6, 2.6].map((x, i) => { const p = makePerson({ robe: [0xe9e3d6, 0xdfe6ee, 0xf2efe6, 0xe6e0f0][i], skin: [0xb98a5e, 0xd9b08c, 0x8d5e3c, 0xc69c72][i] }); p.root.position.set(x, 0, 1.6); eng.scene.add(p.root); const q = poser(p); q.now(P.stand); return q; });
@@ -1370,7 +1389,7 @@ export async function mount(view, ctx) {
   function loadUmrah(forHajj = null) {
     eng.clear();
     const env = { haram: null, miqat: null };
-    const me = makePerson({ ihram: true }); me.root.scale.setScalar(1);
+    const me = makePerson({ ihram: true }); me.root.scale.setScalar(1); youTag(me);
     const ps = poser(me);
     let mode = 'pose', walk = null, phase = 0;
     const setStage = (name) => {
@@ -1471,7 +1490,7 @@ export async function mount(view, ctx) {
   // ----- مشهد الحج -----
   function loadHajj() {
     let cur = null, map = null;
-    const me = makePerson({ ihram: true }); const ps = poser(me);
+    const me = makePerson({ ihram: true }); youTag(me); const ps = poser(me);
     let mode = 'pose', phase = 0;
     const stageBuild = {
       map: () => { map = MREAL() ? buildMashaerReal(eng.scene) : buildMashaer(eng.scene); }, mapNight: () => { map = MREAL() ? buildMashaerReal(eng.scene, { night: true }) : buildMashaer(eng.scene, { night: true }); },
@@ -1667,7 +1686,7 @@ export async function mount(view, ctx) {
     const fromXp = !!xp; xp?.destroy(); xp = null;
     $('#simPanel').hidden = name === 'explore';
     if (name === 'explore') {
-      xp = mountExplore({ eng, host, GL, buildHaram, makePerson, poser, walkCycle, P, label, canvasTex, toast, setMode, N, store, esc, arNum, $, $$, openScene });
+      xp = mountExplore({ eng, host, GL, buildHaram, makePerson, poser, walkCycle, P, label, canvasTex, toast, setMode, N, store, esc, arNum, $, $$, openScene, youTag });
       return;
     }
     if (name === 'salah') loadSalah(); else if (name === 'umrah') loadUmrah(); else loadHajj();

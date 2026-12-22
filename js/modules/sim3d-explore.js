@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import * as ARC from './sim3d-arch.js';
 import { cityGround } from './sim3d-fx.js';
-import { CATS, PLACES, GATES, STREETS, SERVICES, UMRAH, TOUR, FLOORS, MASA } from '../data/makkah.js';
+import { crowdFrom } from './sim3d-assets.js';
+import { CATS, PLACES, GATES, STREETS, SERVICES, UMRAH, TOUR, FLOORS, MASA, WALKS, CINE, QUIZ, FAQ, CHECK, LINKS } from '../data/makkah.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const D = Math.PI / 180;
@@ -28,6 +29,7 @@ export const ICON = {
   map: ic('<path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4z"/><path d="M9 4v14M15 6v14"/>'),
   guide: ic('<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/>'),
   walk: ic('<path d="M8.5 3.5c1.7 0 2.6 1.9 2.6 4.3 0 1.8-.5 3.2-.9 4.5H6.9c-.5-1.3-1-2.7-1-4.5 0-2.4.9-4.3 2.6-4.3zM6.9 14.6h3.3v1.2a1.65 1.65 0 0 1-3.3 0zM15.5 7.5c1.7 0 2.6 1.9 2.6 4.3 0 1.8-.5 3.2-.9 4.5h-3.3c-.5-1.3-1-2.7-1-4.5 0-2.4.9-4.3 2.6-4.3zM13.9 18.6h3.3v1.2a1.65 1.65 0 0 1-3.3 0z"/>'),
+  tours: ic('<path d="M5 20c0-6 14-4 14-10a3 3 0 0 0-3-3H8"/><circle cx="5" cy="20" r="1.6"/><path d="m10.5 4-3 3 3 3"/>'),
   services: ic('<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3.5"/>'),
   search: ic('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
   x: ic('<path d="M6 6l12 12M18 6 6 18"/>'),
@@ -178,10 +180,11 @@ function buildRealCity(scene, K) {
   scene.add(ARC.minarets(ARC.mats(), mins));
   // ارتفاع الأرض من شبكة التضاريس
   const T = city.getObjectByName('TerrainCore'), H = heightOf(T);
+  out.ground = (x, z) => { const h = H(x, z); return Math.abs(h) < .4 ? 0 : h; };
   // الشوارع الرئيسية بمسارها الحقيقي، وأعمدة إنارتها
   const inHaram = (x, z) => Math.hypot((x + 55) / 262, (z + 70) / 322) < 1, inAb = (x, z) => real.abraj && x > -250 && x < -14 && z > 268 && z < 515;
   const paths = []; for (const st of real.streets || []) { let cur = []; const P = dense(st.pts, 25); for (const [x, z] of P) { if (Math.abs(x) > 1500 || Math.abs(z) > 1500 || inHaram(x, z) || inAb(x, z)) { if (cur.length > 3) paths.push(cur); cur = []; } else cur.push([x, z]); } if (cur.length > 3) paths.push(cur); }
-  const line = ARC.ribbons(scene, paths, H, { w: 17 });
+  const kids = scene.children.length, line = ARC.ribbons(scene, paths, H, { w: 17 }); out.walkable = [T, ...scene.children.slice(kids)];
   const lp = []; line.forEach(([x, y, z, nx, nz], i) => { if (i % 5 === 0 && Math.hypot(x, z) < 1300) lp.push([x + nx * 7.9, y, z + nz * 7.9, Math.atan2(-nz, nx), 1]); });
   for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2, x = -55 + Math.cos(a) * 248, z = -70 + Math.sin(a) * 300, y = H(x, z); if (Math.abs(y) < 4 && !inPoly(real.haram, x, z) && !gates.some(g => Math.hypot(g.x - x, g.z - z) < 30)) lp.push([x, y, z, a, 1.25]); }
   const lamps = ARC.lampPosts(scene, lp);
@@ -328,6 +331,7 @@ const norm = (s) => String(s || '').replace(/[\u064B-\u065F\u0670\u0640]/g, '').
 // ---------------------------------------------------------------------
 //  التركيب داخل المحاكاة
 // ---------------------------------------------------------------------
+const ORD = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة'];
 export function mountExplore(k) {
   const { eng, host, GL, buildHaram, makePerson, poser, walkCycle, P, label, canvasTex, toast, setMode, N, store, esc, arNum, $, $$ } = k;
   eng.clear();
@@ -347,8 +351,17 @@ export function mountExplore(k) {
     qubais: pal ? V3(pal[0] + 40, 0, pal[1]) : V3(250, 0, 40),
     expansion: north ? V3(north[0], 0, north[1]) : V3(-110, 0, -175),
   };
+  // محطات الحافلات: مواضع تقريبية اختيرت في أقرب بقعة خالية ومستوية [x, z, الارتفاع، الاتجاه]
+  const BUS = { 'bus-ali': [215, -110, 0, 4.66], 'bus-amir': [122, -346, 0, 4.37], 'bus-aziz': [-4, 234, 2.06, -2.64], 'bus-jarwal': [-711, -673, 35.8, -.76], 'bus-masafi': [-50, 430, 20.65, -1.16], 'bus-kaaba-e': [-518, -244, 0, -.44], 'bus-kaaba-w': [-604, -328, 0, -4.69], 'bus-bakhsh': [255, 640, 57.1, -.67] };
+  {
+    for (const [id, [x, z, y, rot]] of Object.entries(BUS)) { const v = V3(x, real ? y : 0, z); EXTRA[id] = v; ARC.busStation(eng.scene, v, byBus(id), { canvasTex, rot }); }
+    // منتظرون عند المحطات
+    const ids = Object.keys(BUS), per = 12, C = GL.person ? crowdFrom(GL.person, ids.length * per, { mixed: true, quality: 'low' }) : null;
+    if (C) { eng.scene.add(C.mesh, ...C.extra); const r = rng(11); ids.forEach((id, i) => { const v = EXTRA[id], a = BUS[id][3]; for (let j = 0; j < per; j++) { const lx = -14 + r() * 28, lz = -3.9 + r() * 3.2; C.set(i * per + j, v.x + lx * Math.cos(a) + lz * Math.sin(a), v.y + .23, v.z - lx * Math.sin(a) + lz * Math.cos(a), a + Math.PI + (r() - .5) * 2, .93 + r() * .12); } }); C.commit(); }
+  }
+  function byBus(id) { return PLACES.find(p => p.id === id).name; }
   const STREETS_ = real?.streets?.length ? real.streets.slice(0, 10).map((st, i) => ({ id: 's' + i, name: st.name, pts: st.pts, text: (STREETS.find(o => st.name.includes(o.name.replace(/^(شارع|طريق) /, '')))?.text) || `من الطرق الرئيسية قرب المسجد الحرام، بطول نحو ${arNum(Math.round(st.len / 50) * 50)} متر في نطاق المشهد.` })) : STREETS;
-  eng.fp.ground = () => 0; eng.fp.bounds = 700; eng.fp.center = V3(0, 0, 0); eng.fp.speed = 4; eng.fp.eye = 1.65;
+  const groundY = city?.ground || (() => 0); eng.fp.ground = groundY; eng.fp.bounds = 700; eng.fp.center = V3(0, 0, 0); eng.fp.speed = 4; eng.fp.eye = 1.65;
   eng.orbit.maxDistance = 2600; eng.orbit.minDistance = 4;
   const HOME = real ? { cam: V3(520, 560, 900), target: V3(-40, 0, -60) } : { cam: V3(330, 420, 560), target: V3(0, 0, -20) };
   eng.camera.position.copy(HOME.cam); eng.orbit.target.copy(HOME.target);
@@ -363,11 +376,12 @@ export function mountExplore(k) {
   const pointOf = (p) => {
     if (p.far) { const [dx, dz] = dirXZ(farOf(p)[0]); return V3(dx * 1350, 230, dz * 1350); }
     const a = p.at, v = typeof a === 'string' ? (H[a] || EXTRA[a]) : V3(a[0], 0, a[1]);
-    return V3(v.x, p.y ?? 1, v.z);
+    return V3(v.x, (p.y ?? 1) + (p.bus ? v.y : 0), v.z);
   };
   const viewOf = (p) => {
     const t = pointOf(p);
     if (p.far) { const [dx, dz] = dirXZ(farOf(p)[0]); return { target: t.clone().setY(120), cam: V3(-dx * 260, 190, -dz * 260) }; }
+    if (p.bus) { const a = BUS[p.id][3], s = Math.sin(a), c = Math.cos(a); return { target: t.clone().add(V3(s * 5, .5, c * 5)), cam: V3(t.x + s * 38 + c * 15, t.y + 7, t.z + c * 38 - s * 15) }; }
     const v = p.view || { d: 30, h: 14 };
     if (Array.isArray(v)) return { target: t, cam: t.clone().add(V3(...v)) };
     let dx = t.x, dz = t.z; const l = Math.hypot(dx, dz); if (l < 1) { dx = .55; dz = .83; } else { dx /= l; dz /= l; }
@@ -409,7 +423,7 @@ export function mountExplore(k) {
   hlRing.rotation.x = -Math.PI / 2; hlRing.position.y = .06; hl.add(hlRing);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 60, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: .28, depthWrite: false, blending: THREE.AdditiveBlending }));
   beam.position.y = 30; hl.add(beam);
-  const highlight = (pos, size = 1) => { if (!pos) { hl.visible = false; return; } hl.visible = true; hl.position.set(pos.x, 0, pos.z); hl.scale.setScalar(size); };
+  const highlight = (pos, size = 1) => { if (!pos) { hl.visible = false; return; } hl.visible = true; hl.position.set(pos.x, Math.abs(pos.x) + Math.abs(pos.z) > 260 ? groundY(pos.x, pos.z) : 0, pos.z); hl.scale.setScalar(size); };
 
   let cat = store.get('xpCat', 'first'); if (!CATS.some(c => c.id === cat)) cat = 'first';
   const placesIn = (c) => PLACES.filter(p => p.cats.includes(c));
@@ -426,9 +440,10 @@ export function mountExplore(k) {
   const meetText = (m) => { const g = gateById[m.gate]; const where = g ? gateTitle(g) : (m.other || 'مكان محدد'); return `نقطة اللقاء في المسجد الحرام: ${where}${m.floor ? '، ' + m.floor : ''}${m.time ? '، الساعة ' + m.time : ''}${m.note ? '. ' + m.note : ''}`; };
 
   // ---------- الكاميرا ----------
-  let tour = null, trainer = null;
+  let tour = null, trainer = null, xpStop = () => {};
   const fly = (v, dur = 2.2) => { if (eng.mode !== 'orbit') setMode('orbit'); eng.flyTo(v.cam, v.target, dur); };
-  const goHome = () => { stopTrainer(); highlight(null); showLabel(null); fly(HOME, 2.4); };
+  const clearAt = (p) => { eng.scene.userData.clear = p?.clear ? { x: pointOf(p).x, z: pointOf(p).z, r: p.clear } : null; };
+  const goHome = () => { clearAt(null); pins.visible = true; stopTrainer(); highlight(null); showLabel(null); fly(HOME, 2.4); };
 
   // ---------- الشرح الصوتي ----------
   let speakingEl = null;
@@ -445,7 +460,7 @@ export function mountExplore(k) {
   const xp = $('#xp'), over = $('#xpOver'), body = $('#xpBody');
   xp.hidden = false; over.hidden = false;
   let tab = store.get('xpTab', 'places');
-  const TABS = [['places', 'المعالم'], ['map', 'الخريطة'], ['guide', 'دليل العمرة'], ['walk', 'المشي'], ['services', 'الخدمات']];
+  const TABS = [['places', 'المعالم'], ['tours', 'الجولات'], ['map', 'الخريطة'], ['guide', 'العمرة'], ['walk', 'تدرّب'], ['services', 'الخدمات']];
   if (!TABS.some(t => t[0] === tab)) tab = 'places';
   $('#xpBar').innerHTML = TABS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}">${ICON[id]}<span>${n}</span></button>`).join('');
   let sel = null;   // { kind, id }
@@ -475,13 +490,17 @@ export function mountExplore(k) {
   }
 
   function select(kind, id, { flyIt = true, scroll = true } = {}) {
+    xpStop();
     stopSpeak(); sel = { kind, id };
     let v, pos, name, size = 1;
+    clearAt(kind === 'place' ? byId[id] : null);
     if (kind === 'place') { const p = byId[id]; v = viewOf(p); pos = p.far ? null : pointOf(p); name = p.name; size = p.id === 'kaaba' ? 4 : p.id === 'clock' ? 30 : p.id === 'omar' || p.id === 'expansion' ? 25 : p.id === 'qubais' ? 20 : p.id === 'mataf' ? 10 : 1; if (!p.cats.includes(cat)) { cat = p.cats[0]; store.set('xpCat', cat); rebuildPins(); } }
     if (kind === 'gate') { const g = gateById[id]; v = gateView(g); pos = V3(g.x, 1, g.z); name = g.num != null ? `باب ${arNum(g.num)}` : g.name; size = 3; }
     if (kind === 'street') { const s = STREETS_.find(x => x.id === id); v = streetView(s); pos = v.target; name = s.name; size = 8; }
     if (flyIt && v) fly(v);
-    highlight(pos, size); showLabel(name, pos ? pos.clone().setY((pos.y || 1) + 3) : v?.target);
+    const close = kind === 'place' && byId[id].clear;   // عن قرب: يُعرض المعلم وحده بلا علامات فوقه
+    pins.visible = !close;
+    if (close) { highlight(null); showLabel(null); } else { highlight(pos, size); showLabel(name, pos ? pos.clone().setY((pos.y || 1) + 3) : v?.target); }
     if (tab !== 'places') setTab('places', false); else render();
     if (scroll) host.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -492,6 +511,7 @@ export function mountExplore(k) {
     stopSpeak();
     if (tab === 'places') body.innerHTML = placesHTML();
     else if (tab === 'map') body.innerHTML = mapHTML();
+    else if (tab === 'tours') body.innerHTML = toursHTML();
     else if (tab === 'guide') body.innerHTML = guideHTML();
     else if (tab === 'walk') body.innerHTML = walkHTML();
     else body.innerHTML = servicesHTML();
@@ -580,6 +600,25 @@ export function mountExplore(k) {
   };
   const camIv = setInterval(() => { if (tab === 'map') camMk(); }, 350);
 
+  // ---------- الجولات والأدلة الصوتية والاختبار ----------
+  let tSub = 'walks', quiz = null;
+  const AUDIO = [['المعالم', PLACES.filter(p => !p.bus).map(p => [p.name, `${p.name}. ${p.text}`, p.id])], ['محطات الحافلات', PLACES.filter(p => p.bus).map(p => [p.name, `${p.name}. ${p.text}`, p.id])], ['العمرة خطوة بخطوة', UMRAH.map((s, i) => [s.t, `الخطوة ${ORD[i]}: ${s.t}. ${s.d}`, s.to])], ['جولات المشي', WALKS.flatMap(w => w.s.map(x => [`${w.name}: ${x[1]}`, `${x[1]}. ${x[2]}`, null]))]];
+  function toursHTML() {
+    const n = AUDIO.reduce((a, g) => a + g[1].length, 0);
+    let h = `<div class="xp-chips">${[['walks', 'امشِ معنا'], ['audio', `الأدلة الصوتية (${arNum(n)})`], ['quiz', 'اختبر فهمك']].map(([id, t]) => `<button data-tsub="${id}" class="${id === tSub ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    if (tSub === 'walks') h += `<div class="xp-two"><button class="xp-hero" data-act="first">${ICON.play}<span><b>أول زيارة؟ ابدأ هنا</b><small>أهم المعالم بالترتيب مع شرح صوتي</small></span></button><button class="xp-hero alt" data-act="cine">${ICON.eye}<span><b>الجولة السينمائية</b><small>لقطات هادئة من السماء إلى الكعبة</small></span></button></div>
+      <h3 class="xp-h">جولات المشي</h3><p class="xp-short">اختر طريقاً، وستمشي شخصيتك وفوقها كلمة «أنت»، وتتوقف عند كل محطة لتشرحها لك.</p>
+      <div class="xp-list">${WALKS.map((w, i) => `<button class="xp-item" data-act="walkgo" data-i="${i}"><b class="xp-num">${ICON.walk}</b><span><strong>${esc(w.name)}</strong><small>${esc(w.note)} · ${arNum(w.s.length)} محطات</small></span></button>`).join('')}</div>`;
+    else if (tSub === 'audio') h += AUDIO.map(([g, L]) => `<h3 class="xp-h">${g} <small>${arNum(L.length)}</small></h3><div class="xp-audio">${L.map(([t, say, id]) => `<div class="xp-player mini" data-say="${esc(say)}"><button class="xp-play" aria-label="استمع: ${esc(t)}">${ICON.play}${ICON.stop}</button><span>${esc(t)}</span>${id ? `<button class="btn xs ghost" data-place="${id}">${ICON.eye}<span>المكان</span></button>` : ''}</div>`).join('')}</div>`).join('');
+    else {
+      if (!quiz) quiz = { i: 0, ok: 0, pick: null };
+      const Qs = QUIZ[quiz.i];
+      h += !Qs ? `<div class="xp-quiz end"><b>${arNum(quiz.ok)} من ${arNum(QUIZ.length)}</b><p>${quiz.ok === QUIZ.length ? 'ممتاز، أنت جاهز لعمرتك.' : quiz.ok >= QUIZ.length * .6 ? 'جيد. راجع ما أخطأت فيه ثم أعد الاختبار.' : 'ابدأ بجولة «أول زيارة» ثم أعد الاختبار.'}</p><button class="btn primary" data-act="qAgain">${ICON.reset}<span>أعد الاختبار</span></button></div>`
+        : `<div class="xp-quiz"><small>السؤال ${arNum(quiz.i + 1)} من ${arNum(QUIZ.length)}</small><h3>${esc(Qs[0])}</h3>${Qs[1].map((o, j) => `<button class="xp-opt ${quiz.pick == null ? '' : j === Qs[2] ? 'ok' : j === quiz.pick ? 'no' : ''}" data-act="qPick" data-j="${j}" ${quiz.pick == null ? '' : 'disabled'}>${esc(o)}</button>`).join('')}${quiz.pick == null ? '' : `<p>${quiz.pick === Qs[2] ? '<b>صحيح.</b> ' : '<b>غير صحيح.</b> '}${esc(Qs[3])}</p><div class="xp-acts"><button class="btn sm" data-place="${Qs[4]}">${ICON.eye}<span>شاهد المكان</span></button><button class="btn sm primary" data-act="qNext"><span>التالي</span>${ICON.next}</button></div>`}</div>`;
+    }
+    return h;
+  }
+
   // ---------- دليل العمرة ----------
   function guideHTML() {
     return `<div class="xp-guide-h"><h3>دليل العمرة خطوة بخطوة</h3><p>عشر خطوات مرتبة؛ اضغط «شاهد المكان» لتنتقل إليه في المشهد، أو افتح الخطوة في جولة العمرة الموجّهة.</p></div><ol class="xp-steps">${UMRAH.map((s, i) => `<li><b class="xp-num">${arNum(i + 1)}</b><div><strong>${esc(s.t)}</strong><p>${esc(s.d)}</p><div class="xp-acts">${s.to || s.gate ? `<button class="btn sm" data-act="see" data-i="${i}">${ICON.eye}<span>شاهد المكان</span></button>` : ''}<button class="btn sm ghost" data-act="umrah" data-i="${s.step}">${ICON.guide}<span>في الجولة الموجّهة</span></button>${s.train ? `<button class="btn sm ghost" data-act="train" data-t="${s.train}">${ICON.walk}<span>${s.train === 'tawaf' ? 'تدريب الطواف' : 'تدريب السعي'}</span></button>` : ''}</div></div></li>`).join('')}</ol>`;
@@ -587,7 +626,7 @@ export function mountExplore(k) {
 
   // ---------- المشي: تدريب الطواف والسعي وعدّاد الأشواط والتجوّل ----------
   let walkSub = store.get('xpWalk', 'tawaf');
-  const me = makePerson({ ihram: true }); eng.scene.add(me.root); me.root.visible = false;
+  const me = makePerson({ ihram: true }); eng.scene.add(me.root); me.root.visible = false; k.youTag(me);
   const ps = poser(me); me.strideLength?.((ph) => walkCycle(me, ph, 'walk')); ps.now(P.stand);
   let phase = 0;
   const a0 = Math.atan2(-H.stone.z, H.stone.x);
@@ -757,6 +796,9 @@ export function mountExplore(k) {
         <div class="xp-acts wide"><button class="btn sm primary" type="submit">${ICON.check}<span>احفظ نقطة اللقاء</span></button><button class="btn sm" type="button" data-act="meetCam">${ICON.target}<span>استخدم المكان الظاهر في المشهد</span></button></div>
       </form></section>
       <section class="xp-svc"><h3>${ICON.services}<span>خدمات عامة</span></h3><div class="xp-svc-grid">${SERVICES.map(s => `<div class="xp-svc-i"><i>${ICON[s.icon]}</i><div><strong>${esc(s.name)}</strong><p>${esc(s.text)}</p>${s.to ? `<button class="btn xs ghost" data-place="${s.to}">${ICON.eye}<span>شاهد في المشهد</span></button>` : ''}</div></div>`).join('')}</div>
+      <h3 class="xp-h">قبل أن تنطلق</h3><div class="xp-check">${CHECK.map((c, i) => `<button data-chk="${i}" class="${store.get('xpCheck', {})[i] ? 'on' : ''}"><i>${ICON.check}</i><span>${esc(c)}</span></button>`).join('')}</div>
+      <h3 class="xp-h">أسئلة الزائر</h3>${FAQ.map(([a, b]) => `<details class="xp-faq"><summary>${esc(a)}</summary><p>${esc(b)}</p></details>`).join('')}
+      <h3 class="xp-h">روابط رسمية</h3><div class="xp-links">${LINKS.map(([a, u, b]) => `<a href="${u}" target="_blank" rel="noopener"><b>${esc(a)}</b><small>${esc(b)}</small>${CORE_I.external}</a>`).join('')}</div>
       <p class="xp-foot">معلومات إرشادية عامة؛ للاسترشاد الدقيق استعن بالمنظمين واللوحات الإرشادية والتطبيقات الرسمية.</p></section>`;
   }
 
@@ -797,12 +839,20 @@ export function mountExplore(k) {
     if (d.place) { select('place', d.place); return; }
     if (d.gate) { cat = 'gates'; store.set('xpCat', cat); rebuildPins(); select('gate', +d.gate); return; }
     if (d.street) { select('street', d.street); return; }
+    if (d.tsub) { tSub = d.tsub; render(); return; }
+    if (d.chk != null) { const c = store.get('xpCheck', {}); c[d.chk] = !c[d.chk]; store.set('xpCheck', c); t.classList.toggle('on', c[d.chk]); return; }
     if (d.zoom) { mapZoom = d.zoom; store.set('xpZoom', mapZoom); render(); camMk(); return; }
     if (d.walk) { walkSub = d.walk; store.set('xpWalk', walkSub); render(); return; }
     if (d.spd) { trainer.speed = +d.spd; store.set('xpSpeed', trainer.speed); paintTrainer(); return; }
     if (d.ck) { store.set('xpCount', { kind: d.ck, n: 0 }); render(); return; }
     switch (d.act) {
-      case 'close': sel = null; highlight(null); showLabel(null); render(); break;
+      case 'first': startTour(); break;
+      case 'cine': startCine(); break;
+      case 'walkgo': startWalk(+d.i); break;
+      case 'qPick': quiz.pick = +d.j; if (quiz.pick === QUIZ[quiz.i][2]) quiz.ok++; render(); break;
+      case 'qNext': quiz.i++; quiz.pick = null; render(); break;
+      case 'qAgain': quiz = null; render(); break;
+      case 'close': clearAt(null); pins.visible = true; sel = null; highlight(null); showLabel(null); render(); break;
       case 'step': { const list = placesIn(cat), i = list.findIndex(p => p.id === sel.id) + +d.d; if (list[i]) select('place', list[i].id, { scroll: false }); break; }
       case 'umrah': umrahStep(+d.i); break;
       case 'hajj': k.openScene('hajj', 0); break;
@@ -927,16 +977,91 @@ export function mountExplore(k) {
     if (c === 'voice') { voiceOn = !voiceOn; store.set('xpVoice', voiceOn); if (!voiceOn) { N.stop(); if (tour.spoke === 'on') { tour.spoke = 'none'; tour.wait = Math.max(tour.wait, tour.t + 2); } } paintCap(); }
     if (c === 'end') endTour();
   });
-  function startTour() { stopTrainer(); stopSpeak(); sel = null; if (eng.mode !== 'orbit') setMode('orbit'); tour = { i: 0, paused: false }; $('#xpTour').hidden = true; tourGo(0); host.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  function startTour() { xpStop(); stopTrainer(); stopSpeak(); sel = null; if (eng.mode !== 'orbit') setMode('orbit'); tour = { i: 0, paused: false }; $('#xpTour').hidden = true; tourGo(0); host.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   function endTour() { tour = null; N.stop(); paintCap(); $('#xpTour').hidden = false; highlight(null); showLabel(null); render(); }
   $('#xpTour').onclick = startTour;
+
+  // ---------- الجولة السينمائية ----------
+  let cine = null, walk = null;
+  function startCine() {
+    stopAll(); pins.visible = false; if (eng.mode !== 'orbit') setMode('orbit'); eng.fly = null;
+    const cams = CINE.map(c => V3(...c[1])), tg = CINE.map(c => V3(...c[2]));
+    cine = { t: 0, a: new THREE.CatmullRomCurve3(cams, false, 'centripetal'), b: new THREE.CatmullRomCurve3(tg, false, 'centripetal'), n: CINE.length - 1, i: -1 };
+    $('#xpTour').hidden = true; host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function cineTick(dt) {
+    cine.t += dt / 6.5; const u = Math.min(1, cine.t / cine.n);
+    eng.camera.position.copy(cine.a.getPoint(u)); eng.orbit.target.copy(cine.b.getPoint(u)); eng.camera.lookAt(eng.orbit.target);
+    const i = Math.min(cine.n, Math.round(u * cine.n)); if (i !== cine.i) { cine.i = i; capEl.hidden = false; capEl.innerHTML = `<div class="xp-cine"><b>${esc(CINE[i][0])}</b><button data-stopall>${ICON.x}<span>إنهاء</span></button></div>`; }
+    if (u >= 1) { stopAll(); toast('انتهت الجولة السينمائية'); }
+  }
+  // ---------- جولات المشي ----------
+  const PACE = [['هادئة', 3], ['سريعة', 7], ['أسرع', 14]];
+  const wp = (p) => {
+    if (Array.isArray(p)) return V3(p[0], 0, p[1]);
+    if (typeof p === 'object') { const g = gateById[p.gate]; return V3(g.x + g.dx * p.out, 0, g.z + g.dz * p.out); }
+    if (p === 'g1') return V3(MASA.MX - 3, 0, MASA.G1); if (p === 'g2') return V3(MASA.MX - 3, 0, MASA.G2);
+    if (p === 'safa') return V3(MASA.MX - 3, 0, MASA.SAFA - 2); if (p === 'marwa') return V3(MASA.MX - 3, 0, MASA.MARWA + 4);
+    if (p.startsWith('bus-')) { const v = EXTRA[p], a = BUS[p][3]; return V3(v.x - Math.sin(a) * 8, 0, v.z - Math.cos(a) * 8); }
+    return pointOf(byId[p]).setY(0);
+  };
+  function startWalk(i) {
+    stopAll(); pins.visible = false; const w = WALKS[i], ring = w.p[0] === '@tawaf';
+    const pts = ring ? Array.from({ length: 61 }, (_, q) => tawafPos(a0 + q / 60 * Math.PI * 2, 17.6)) : w.p.map(wp);
+    const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); c.arcLengthDivisions = 400; const L = c.getLength(), lens = c.getLengths(400);
+    const at = (q) => { if (ring) return q * L; const u = q / (pts.length - 1); return lens[Math.round(u * 400)]; };
+    walk = { w, c, L, stops: w.s.map(x => ({ d: at(x[0]), n: x[1], t: x[2] })), i: 0, d: 0, hold: true, sp: store.get('xpPace', 1), ph: 0, cam: null, y: 0 };
+    walk.h = heightsAlong(c);
+    me.root.visible = true; me.setOutfit?.(ring ? 'idtiba' : 'ihram'); highlight(null); showLabel(null); clearAt(null);
+    setMode('orbit'); eng.fly = null; $('#xpTour').hidden = true; walkPose(0, true); walkStop(); host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  // ارتفاع الأرض أو الطريق على طول المسار: يُحسب مرة عند بدء الجولة
+  function heightsAlong(c) {
+    const n = 90, out = new Float32Array(n + 1); if (!city?.walkable) return out;
+    const rc = new THREE.Raycaster(); rc.camera = eng.camera; city.walkable.forEach(o => o.updateWorldMatrix(true, true));
+    for (let i = 0; i <= n; i++) { const p = c.getPointAt(i / n); if (groundY(p.x, p.z) === 0 && Math.hypot(p.x + 55, p.z + 70) < 260) continue; rc.set(V3(p.x, 400, p.z), V3(0, -1, 0)); const h = rc.intersectObjects(city.walkable, true)[0]; const y = h ? h.point.y : groundY(p.x, p.z); out[i] = Math.abs(y) < .35 ? 0 : y; }
+    return out;
+  }
+  function walkPose(dt, snap) {
+    const u = Math.min(1, walk.d / walk.L), p = walk.c.getPointAt(u), q = walk.c.getPointAt(Math.min(1, u + .8 / walk.L)), t = q.clone().sub(p); if (t.lengthSq() < 1e-6) t.copy(walk.dir || V3(0, 0, -1)); t.normalize(); walk.dir = t;
+    const hi = u * 90, h0 = Math.floor(hi), gy = THREE.MathUtils.lerp(walk.h[h0], walk.h[Math.min(90, h0 + 1)], hi - h0); walk.y = snap ? gy : walk.y + (gy - walk.y) * Math.min(1, dt * 8); p.y = walk.y;
+    me.root.position.copy(p); const yaw = Math.atan2(-t.x, -t.z); let dy = yaw - me.root.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); me.root.rotation.y += snap ? dy : dy * Math.min(1, dt * 6);
+    eng.scene.userData.hero = me.root.position;
+    const back = walk.sp > 1 ? 7 : 5.4, cam = p.clone().addScaledVector(t, -back).add(V3(-t.z * 1.1, 2.7, t.x * 1.1)) , camY = cam.y = Math.max(cam.y, walk.y + 2.7), look = p.clone().addScaledVector(t, 5).setY(walk.y + 1.7), k_ = snap ? 1 : 1 - Math.exp(-dt * 3.2);
+    eng.camera.position.lerp(cam, k_); eng.orbit.target.lerp(look, snap ? 1 : 1 - Math.exp(-dt * 4)); eng.camera.lookAt(eng.orbit.target);
+  }
+  function walkStop() { const s = walk.stops[walk.i]; walk.hold = true; paintWalk(); if (voiceOn) N.speak(`${s.n}. ${s.t}`); }
+  function paintWalk() {
+    const s = walk.stops[walk.i], last = walk.i === walk.stops.length - 1; capEl.hidden = false;
+    const seg = `<div class="seg sm">${PACE.map((p, i) => `<button data-pace="${i}" class="${walk.sp === i ? 'on' : ''}">${p[0]}</button>`).join('')}</div>`;
+    capEl.innerHTML = walk.hold ? `<div class="xp-cap-h"><small>${esc(walk.w.name)} · ${arNum(walk.i + 1)} من ${arNum(walk.stops.length)}</small><b>${esc(s.n)}</b></div><p>${esc(s.t)}</p><div class="xp-cap-c"><button data-wk="say" aria-label="استمع" class="wide">${ICON.voice}<span>استمع</span></button><button data-wk="go" class="wide main">${last ? ICON.check : ICON.walk}<span>${last ? 'انتهت الجولة' : 'امشِ إلى: ' + esc(walk.stops[walk.i + 1].n)}</span></button><button data-wk="end" class="end" aria-label="إنهاء">${ICON.x}</button></div>`
+      : `<div class="xp-cap-h"><small>في الطريق إلى</small><b>${esc(walk.stops[walk.i].n)}</b></div><div class="xp-cap-c">${seg}<button data-wk="skip" class="wide">${ICON.next}<span>انتقل إليها</span></button><button data-wk="end" class="end" aria-label="إنهاء">${ICON.x}</button></div>`;
+  }
+  function walkTick(dt) {
+    if (walk.hold) { ps.set(P.stand, .5); ps.update(dt); walkPose(dt); return; }
+    const goal = walk.stops[walk.i].d, v = PACE[walk.sp][1]; walk.d = Math.min(goal, walk.d + v * dt);
+    walk.ph += dt * Math.min(v, 2.6) / (me._stride || 1.35) * Math.PI * 2; walkCycle(me, walk.ph, 'walk'); me.update?.(dt); walkPose(dt);
+    if (walk.d >= goal - .01) walkStop();
+  }
+  capEl.addEventListener('click', (e) => {
+    if (e.target.closest('[data-stopall]')) { stopAll(); return; }
+    const pc = e.target.closest('[data-pace]'); if (pc && walk) { walk.sp = +pc.dataset.pace; store.set('xpPace', walk.sp); paintWalk(); return; }
+    const b = e.target.closest('[data-wk]'); if (!b || !walk) return; const s = walk.stops[walk.i];
+    if (b.dataset.wk === 'say') N.speak(`${s.n}. ${s.t}`);
+    if (b.dataset.wk === 'go') { N.stop(); if (walk.i === walk.stops.length - 1) { stopAll(); return; } walk.i++; walk.hold = false; paintWalk(); }
+    if (b.dataset.wk === 'skip') { walk.d = s.d; walkPose(0, true); walkStop(); }
+    if (b.dataset.wk === 'end') stopAll();
+  });
+  function stopAll() { pins.visible = true; if (tour) endTour(); stopTrainer(); stopSpeak(); if (cine || walk) { if (walk) { me.root.visible = false; eng.scene.userData.hero = null; } cine = walk = null; capEl.hidden = true; $('#xpTour').hidden = false; } }
+  eng.updaters.add((dt) => { if (cine) cineTick(dt); if (walk) walkTick(Math.min(dt, .1)); });
+  xpStop = stopAll;
 
   rebuildPins(); render();
   if (!store.get('xpSeen')) { store.set('xpSeen', 1); later(() => toast('جديد: <b>استكشف مكة</b> — ابدأ بجولة «أول زيارة؟» أو اختر معلماً من اللوحة أسفل المشهد.', 5200), 900); }
 
   return {
     destroy() {
-      tour = null; stopSpeak(); timers.forEach(clearTimeout); clearInterval(camIv);
+      tour = null; xpStop = () => {}; stopSpeak(); timers.forEach(clearTimeout); clearInterval(camIv);
       cv.removeEventListener('pointerdown', onDown); cv.removeEventListener('pointerup', onUp);
       document.removeEventListener('fullscreenchange', paintFs); document.removeEventListener('webkitfullscreenchange', paintFs);
       if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);

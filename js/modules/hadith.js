@@ -124,7 +124,7 @@ export async function shareCard({ text, src, quran = false }) {
   lines.forEach(l => { g.fillText(l, S / 2, y); y += lh; });
   g.fillStyle = accent; g.font = `34px 'El Messiri', 'Tajawal', sans-serif`;
   g.fillText(src, S / 2, S - 150);
-  g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `28px 'Reem Kufi', sans-serif`;
+  g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `30px 'Amiri', serif`;
   g.fillText('مشكاة الهدى', S / 2, S - 95);
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
   const url = URL.createObjectURL(blob);

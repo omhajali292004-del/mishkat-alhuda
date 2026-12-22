@@ -12,6 +12,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patch, cloth } from './sim3d-fx.js';
+import { dressIhram } from './sim3d-ihram.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const BASE = new URL('../../assets/models/', import.meta.url).href;
@@ -32,7 +33,7 @@ function getLoader() {
 export function loadModel(name, onProgress) {
   if (cache.has(name)) { onProgress?.(1); return cache.get(name); }
   const p = new Promise((res, rej) => {
-    getLoader().load(`${BASE}${name}?v=${VER}`, (g) => { onProgress?.(1); res(g); },
+    getLoader().load(`${BASE}${name}?v=${VER}`, (g) => { if (name === 'person.glb') { try { dressIhram(g); } catch (e) { console.warn('ihram', e); } } onProgress?.(1); res(g); },
       (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); },
       (err) => { cache.delete(name); rej(new Error(`تعذّر تحميل المجسم ${name}: ${err?.message || err}`)); });
   });
@@ -96,7 +97,7 @@ const PARENT = { spine: 'hips', neck: 'spine', armL: 'spine', armR: 'spine', for
 // ما يظهر من الملابس وأجزاء الجسم مع كل لباس (الأجزاء المغطاة تُخفى حتى لا تبرز من القماش)
 const BODY = ['B_Neck', 'B_Torso', 'B_UpperArmL', 'B_UpperArmR', 'B_Forearms', 'B_Hands', 'B_Thighs', 'B_Shins', 'B_Feet'];
 const OUTFITS = {
-  ihram: ['Izar', 'Rida', 'Sandals', 'B_Neck', 'B_Forearms', 'B_Hands', 'B_Shins', 'B_Feet'],
+  ihram: ['Izar', 'Rida', 'Sandals', 'B_Neck', 'B_Torso', 'B_Forearms', 'B_Hands', 'B_Shins', 'B_Feet'],
   idtiba: ['Izar', 'RidaIdtiba', 'Sandals', 'B_Neck', 'B_Torso', 'B_UpperArmR', 'B_Forearms', 'B_Hands', 'B_Shins', 'B_Feet'],
   thobe: ['Thobe', 'Taqiyah', 'B_Neck', 'B_Hands', 'B_Feet'],
 };
@@ -410,7 +411,7 @@ function walkShader(mesh, mats, H) {
         float id = aId;
         float ph = uT * 6.6 + fract(sin(id * 12.9898) * 43758.5453) * 6.2832;
         float hipY = ${(.95).toFixed(2)} * ${k.toFixed(3)}, shY = 1.42 * ${k.toFixed(3)};
-        float side = smoothstep(-0.07, 0.07, transformed.x) * 2.0 - 1.0;          // يسار/يمين بلا تمزق في المنتصف
+        float side = smoothstep(-0.13, 0.13, transformed.x) * 2.0 - 1.0;          // يسار/يمين بلا تمزق في المنتصف
         // الساقان: دوران حول الورك مع وزن يزيد نزولاً
         float lw = smoothstep(hipY, hipY - 0.45, transformed.y);
         float la = 0.36 * sin(ph) * side * lw;
@@ -419,7 +420,7 @@ function walkShader(mesh, mats, H) {
         transformed.z = d.x * sin(la) + d.y * cos(la);
         // الذراعان: عكس الساق في الجهة نفسها
         float aw = smoothstep(0.16, 0.24, abs(transformed.x)) * smoothstep(shY + 0.02, shY - 0.15, transformed.y) * step(hipY - 0.35, transformed.y);
-        float aa = -0.32 * sin(ph) * sign(transformed.x) * aw;
+        float aa = -0.2 * sin(ph) * sign(transformed.x) * aw;
         vec2 e = vec2(transformed.y - shY, transformed.z);
         transformed.y = shY + e.x * cos(aa) - e.y * sin(aa);
         transformed.z = e.x * sin(aa) + e.y * cos(aa);
