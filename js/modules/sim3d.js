@@ -737,8 +737,9 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   }
   P.maqam.set(mq.x, 0, mq.z);   // المواضع والتسميات تتبع المجسم الظاهر
   const aMq = Math.atan2(-mq.z, mq.x), rMq = Math.hypot(mq.x, mq.z);
+  const lblS = [];
   const upd = (dt) => {
-    const hero = scene.userData.hero;
+    const hero = scene.userData.hero, cl0 = scene.userData.clear; lblS.forEach(l => { l.visible = !cl0 || Math.hypot(l.position.x - cl0.x, l.position.z - cl0.z) > cl0.r; });
     for (let i = 0; i < peeps.length; i++) { const p = peeps[i]; p.a += dt * p.v * 14 / p.r; 
       // ينفرج المسار قليلاً حول مقام إبراهيم فلا يمرّ أحد من خلاله
       const da = Math.abs(Math.atan2(Math.sin(p.a - aMq), Math.cos(p.a - aMq))), d = p.r - rMq, r = Math.abs(d) < 2 && da < .3 ? p.r + (Math.sign(d) * 2 - d) * ease(1 - da / .3) : p.r;
@@ -749,7 +750,7 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
     C.commit();
   };
   const lbls = [['الحجر الأسود', P.stone, 3.2], ['مقام إبراهيم', P.maqam, 4], ['الركن اليماني', P.yamani, 3.2]];
-  lbls.forEach(([n, p, y]) => { const l = label(n, { size: .9 }); l.position.copy(p).setY(y); scene.add(l); });
+  lbls.forEach(([n, p, y]) => { const l = label(n, { size: .9 }); l.position.copy(p).setY(y); scene.add(l); lblS.push(l); });
   // مدينة مكة حول الحرم: السطح والواجهات والأبواب والأبراج والجبال
   const city = GL.makkah ? buildCity(scene, { GL, AS, label, canvasTex, arcadeTex, arNum, real, MASA: { MX, SAFA, MARWA }, crowd, plazaN: Math.round(260 * QP.crowd) }) : null;
   return { P: { ...P, MX, SAFA, MARWA, G1, G2, zamzam }, upd: (dt) => { upd(dt); city?.upd?.(dt); }, city };
