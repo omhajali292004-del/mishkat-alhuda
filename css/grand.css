@@ -248,3 +248,14 @@ h1, h2 { font-weight: 700; text-wrap: balance; }
 .pl-step { display: flex; align-items: center; gap: 8px; } .pl-step span { flex: 1; font-weight: 600; } .pl-step b { min-width: 86px; text-align: center; font: 700 18px/1.4 var(--head-font); } .pl-step .btn { min-width: 44px; min-height: 44px; } .pl-end { margin: 0; color: var(--accent); font-weight: 600; }
 .modal header .icon-btn { color: var(--ink); } .mt-stage-n .i { width: 18px; height: 18px; } .pl-week small { font-size: 10.5px; }
 .q-warn p { margin: 0 0 10px; line-height: 1.8; } .q-acts { display: grid; gap: 8px; margin-top: 14px; } .q-acts .btn { min-height: 48px; justify-content: center; }
+
+/* لوحة المخارج */
+.mk-art { position: relative; aspect-ratio: 1232 / 1098; background: #0f4a40; direction: ltr; } .mk-art > canvas, .mk-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mk-svg text { font-family: var(--ui-font); direction: rtl; text-anchor: middle; fill: #fff; font-weight: 700; font-size: 37px; paint-order: stroke; stroke: rgb(20 18 16 / .55); stroke-width: 7px; stroke-linejoin: round; }
+.mk-lab { transition: opacity .3s; } .mk-lab.dim { opacity: 0; } .mk-lab path { stroke: #e8c777; stroke-width: 3; fill: none; } .mk-lab circle { fill: #ecc873; }
+.mk-svg .mk-tongue { font-size: 38px; }
+.mk-air { fill: none; stroke: #6fd3ff; stroke-width: 26; stroke-linecap: round; opacity: .16; } .mk-flow { fill: none; stroke: #a9e8ff; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 46 92; opacity: .62; animation: mkFlow 1.9s linear infinite; }
+.ts-card.speaking .mk-air { opacity: .34; } .ts-card.speaking .mk-flow { animation-duration: .8s; opacity: .95; } @keyframes mkFlow { from { stroke-dashoffset: 138; } to { stroke-dashoffset: 0; } }
+.mk-spot, .mk-ring { transform-box: fill-box; transform-origin: center; } .mk-spot.pulse { animation: mkP 1.7s ease-in-out infinite; } .mk-ring { fill: none; stroke: #ffd76a; stroke-width: 4; } .mk-ring.pulse { animation: mkP 1.7s ease-in-out infinite reverse; } @keyframes mkP { 50% { transform: scale(1.18); opacity: .72; } }
+.mk-dot { fill: #fff; } .mk-call path { stroke: #ffd76a; stroke-width: 3.5; fill: none; } .mk-svg .mk-call .t1 { font-size: 44px; fill: #ffd76a; font-weight: 800; } .mk-svg .mk-call .t2 { font-size: 31px; font-weight: 600; } .mk-call.in { animation: tsIn .45s ease both; }
+.mk-inset { position: absolute; left: 3.4%; bottom: 3%; width: 21.5%; display: grid; justify-items: center; gap: 4px; } .mk-inset canvas { width: 100%; height: auto; border-radius: 50%; border: 2px solid #e8c777; box-shadow: 0 0 0 3px rgb(232 199 119 / .18), 0 5px 14px rgb(0 0 0 / .45); } .mk-inset small { color: #fff; font-weight: 700; font-size: clamp(10px, 2.9vw, 15px); line-height: 1.3; text-align: center; text-shadow: 0 1px 3px #000; }
