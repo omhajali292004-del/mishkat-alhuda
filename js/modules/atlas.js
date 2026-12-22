@@ -116,7 +116,7 @@ function chapter(view, world, ci, step) {
   paint(false);
   return () => { N.stop(); document.removeEventListener('keydown', onKey); };
 }
-const sayOf = (x) => `${short(x.name)}. ${x.type === 'person' ? `${x.bio} ${x.death}` : [...x.text, x.result || ''].join(' ')}`;
+export const sayOf = (x) => `${short(x.name)}. ${x.type === 'person' ? `${x.bio} ${x.death}` : [...x.text, x.result || ''].join(' ')}`.replace(/﴿[^﴾]*﴾/g, '');
 const sayBtn = (x) => `<button class="btn sm" data-say="${esc(sayOf(x))}">${icon('play')}<span>استمع</span></button>`;
 function bindSay(root) {
   $$('[data-say]', root).forEach(b => { b.onclick = () => { const on = b.classList.toggle('on'); b.innerHTML = `${icon(on ? 'stop' : 'play')}<span>${on ? 'إيقاف' : 'استمع'}</span>`; const off = () => { b.classList.remove('on'); b.innerHTML = `${icon('play')}<span>استمع</span>`; }; if (!on) { N.stop(); return; } if (!N.speak(b.dataset.say, { onend: off })) off(); }; });

@@ -95,7 +95,7 @@ export function applySettings() {
   r.style.setProperty('--ui-font', `'${settings.uiFont}', 'Inter', system-ui, sans-serif`);
   [settings.uiFont, settings.headFont, settings.quranFont].forEach(needFont);
   r.style.setProperty('--display-font', `'${settings.headFont}', 'Amiri', serif`);
-  r.style.setProperty('--head-font', settings.headFont === 'Mishkat Thuluth' ? "'Amiri', 'Noto Naskh Arabic', serif" : `'${settings.headFont}', 'Amiri', serif`);
+  r.style.setProperty('--head-font', settings.headFont === 'Mishkat Thuluth' ? "'Amiri', 'Tajawal', serif" : `'${settings.headFont}', 'Amiri', serif`);
   if (settings.quranFont === 'KFGQPC Hafs') ensureHafs();
   r.style.setProperty('--quran-font', `'${settings.quranFont}', 'Amiri Quran', 'Amiri', serif`);
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(r).getPropertyValue('--hero').trim() || '#0c3b2e';

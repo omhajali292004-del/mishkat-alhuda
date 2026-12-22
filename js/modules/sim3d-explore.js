@@ -834,7 +834,7 @@ export function mountExplore(k) {
   body.addEventListener('click', async (e) => {
     const t = e.target.closest('button, [data-place], [data-gate], [data-street]'); if (!t) return;
     const d = t.dataset;
-    if (t.closest('.xp-play')) { const pl = t.closest('.xp-player'); if (pl.classList.contains('on')) stopSpeak(); else if (!speak(pl.dataset.say, pl)) toast('لا يتوفر صوت عربي ذكوري في جهازك — الشرح مكتوب أسفل الزر.'); return; }
+    if (t.closest('.xp-play')) { const pl = t.closest('.xp-player'); if (pl.classList.contains('on')) stopSpeak(); else if (!speak(pl.dataset.say, pl)) toast('تعذّر تشغيل الصوت. الشرح مكتوب أسفل الزر.'); return; }
     if (d.cat) { cat = d.cat; store.set('xpCat', cat); sel = null; highlight(null); showLabel(null); rebuildPins(); render(); return; }
     if (d.place) { select('place', d.place); return; }
     if (d.gate) { cat = 'gates'; store.set('xpCat', cat); rebuildPins(); select('gate', +d.gate); return; }
@@ -1027,15 +1027,15 @@ export function mountExplore(k) {
     const hi = u * 90, h0 = Math.floor(hi), gy = THREE.MathUtils.lerp(walk.h[h0], walk.h[Math.min(90, h0 + 1)], hi - h0); walk.y = snap ? gy : walk.y + (gy - walk.y) * Math.min(1, dt * 8); p.y = walk.y;
     me.root.position.copy(p); const yaw = Math.atan2(-t.x, -t.z); let dy = yaw - me.root.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); me.root.rotation.y += snap ? dy : dy * Math.min(1, dt * 6);
     eng.scene.userData.hero = me.root.position;
-    const back = walk.sp > 1 ? 7 : 5.4, cam = p.clone().addScaledVector(t, -back).add(V3(-t.z * 1.1, 2.7, t.x * 1.1)) , camY = cam.y = Math.max(cam.y, walk.y + 2.7), look = p.clone().addScaledVector(t, 5).setY(walk.y + 1.7), k_ = snap ? 1 : 1 - Math.exp(-dt * 3.2);
+    const back = walk.sp > 1 ? 7 : 5.4, cam = p.clone().addScaledVector(t, -back).add(V3(-t.z * 1.1, 2.7, t.x * 1.1)) , camY = cam.y = Math.max(cam.y, walk.y + 2.7), look = p.clone().addScaledVector(t, 5).setY(walk.y + (eng.camera.aspect < 1.15 ? (walk.hold ? -1.6 : -.5) : 1.7)), k_ = snap ? 1 : 1 - Math.exp(-dt * 3.2);
     eng.camera.position.lerp(cam, k_); eng.orbit.target.lerp(look, snap ? 1 : 1 - Math.exp(-dt * 4)); eng.camera.lookAt(eng.orbit.target);
   }
   function walkStop() { const s = walk.stops[walk.i]; walk.hold = true; paintWalk(); if (voiceOn) N.speak(`${s.n}. ${s.t}`); }
   function paintWalk() {
     const s = walk.stops[walk.i], last = walk.i === walk.stops.length - 1; capEl.hidden = false;
     const seg = `<div class="seg sm">${PACE.map((p, i) => `<button data-pace="${i}" class="${walk.sp === i ? 'on' : ''}">${p[0]}</button>`).join('')}</div>`;
-    capEl.innerHTML = walk.hold ? `<div class="xp-cap-h"><small>${esc(walk.w.name)} · ${arNum(walk.i + 1)} من ${arNum(walk.stops.length)}</small><b>${esc(s.n)}</b></div><p>${esc(s.t)}</p><div class="xp-cap-c"><button data-wk="say" aria-label="استمع" class="wide">${ICON.voice}<span>استمع</span></button><button data-wk="go" class="wide main">${last ? ICON.check : ICON.walk}<span>${last ? 'انتهت الجولة' : 'امشِ إلى: ' + esc(walk.stops[walk.i + 1].n)}</span></button><button data-wk="end" class="end" aria-label="إنهاء">${ICON.x}</button></div>`
-      : `<div class="xp-cap-h"><small>في الطريق إلى</small><b>${esc(walk.stops[walk.i].n)}</b></div><div class="xp-cap-c">${seg}<button data-wk="skip" class="wide">${ICON.next}<span>انتقل إليها</span></button><button data-wk="end" class="end" aria-label="إنهاء">${ICON.x}</button></div>`;
+    capEl.innerHTML = walk.hold ? `<div class="xp-cap-h"><small>${esc(walk.w.name)} · ${arNum(walk.i + 1)} من ${arNum(walk.stops.length)}</small><b>${esc(s.n)}</b></div><p>${esc(s.t)}</p><div class="xp-cap-c"><button data-wk="say" aria-label="استمع" class="wide">${ICON.voice}<span>استمع</span></button><button data-wk="go" class="wide main">${last ? ICON.check : ICON.walk}<span>${last ? 'انتهت الجولة' : 'تابع المشي'}</span></button><button data-wk="end" class="end" aria-label="إنهاء">${ICON.x}</button></div>`
+      : `<div class="xp-cap-h"><small>في الطريق إلى</small><b>${esc(walk.stops[walk.i].n)}</b></div><div class="xp-cap-c">${seg}<button data-wk="skip" class="wide">${ICON.next}<span>تخطَّ</span></button><button data-wk="end" class="end" aria-label="إنهاء">${ICON.x}</button></div>`;
   }
   function walkTick(dt) {
     if (walk.hold) { ps.set(P.stand, .5); ps.update(dt); walkPose(dt); return; }

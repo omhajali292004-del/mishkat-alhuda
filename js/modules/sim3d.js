@@ -1272,7 +1272,7 @@ export async function mount(view, ctx) {
       <button class="btn" data-m="eyes" id="eyesBtn">منظور المصلّي</button>
     </div>
     <div class="sim-voice" id="simVoice">
-      <label class="switch"><input type="checkbox" id="vOn"> <span class="ico-l">${ICON.voice}الشرح الصوتي (صوت رجل)</span></label>
+      <label class="switch"><input type="checkbox" id="vOn"> <span class="ico-l">${ICON.voice}الشرح الصوتي</span></label>
       <select id="vSel" aria-label="صوت الشرح"></select>
       <span class="small muted" id="vNote"></span>
     </div>
@@ -1607,27 +1607,23 @@ export async function mount(view, ctx) {
     narrate(s);
   }
   // ---------- الشرح الصوتي + تلاوة الآية بصوت المنشاوي ----------
+  const sayText = (s) => `${s.t}. ${s.d}${s.say && !ayahOf(s.t) ? ' ويقول: ' + s.say.replace(/×[٠-٩0-9]+/g, '').replace(/\s*—?\s*الْحَمْدُ لِلَّهِ رَبِّ.*$/, '') : ''}`;
   function narrate(s) {
     N.stop(); PL.stop();
     const ay = ayahOf(s.t);
     if (!$('#vOn')?.checked) return;
-    const sayIsQuran = !!ay;
-    const text = `${s.t}. ${s.d}${s.say && !sayIsQuran ? ' ويقول: ' + s.say.replace(/×[٠-٩0-9]+/g, '') : ''}`;
-    const ok = N.speak(text, { onend: () => { if (ay && current === s) PL.playRange(ay[0], ay[1], ay[2], { reciter: 'minshawi' }); } });
-    if (!ok) { $('#vNote').textContent = 'لا يتوفر صوت عربي ذكوري في جهازك — اختر صوتاً من القائمة.'; }
+    const ok = N.speak(sayText(s), { onend: () => { if (ay && current === s) PL.playRange(ay[0], ay[1], ay[2], { reciter: 'minshawi' }); } });
+    if (!ok) { $('#vNote').textContent = 'تعذّر تشغيل الصوت لهذه الخطوة. الشرح مكتوب أعلاه.'; }
   }
   function fillVoices() {
     const sel = $('#vSel'); if (!sel) return;
-    if (!N.supported()) { $('#simVoice').innerHTML = '<span class="small muted">متصفحك لا يدعم الشرح الصوتي.</span>'; return; }
-    const vs = N.arabicVoices(), chosen = N.pickVoice();
-    sel.innerHTML = vs.length ? vs.map(v => `<option value="${esc(v.voiceURI)}" ${N.isFemale(v) ? 'disabled' : ''} ${chosen && chosen.voiceURI === v.voiceURI ? 'selected' : ''}>${esc(v.name)} ${N.isMale(v) ? '— صوت رجل' : N.isFemale(v) ? '— صوت امرأة (غير متاح)' : '— غير محدد'}</option>`).join('') : '<option>لا توجد أصوات عربية في الجهاز</option>';
-    if (!chosen && vs.length) sel.insertAdjacentHTML('afterbegin', '<option value="" selected>— اختر صوتاً ذكورياً —</option>');
-    $('#vNote').textContent = chosen ? '' : vs.length ? 'لم يُعرف صوت ذكوري تلقائياً؛ اختر صوت رجل من القائمة.' : 'ثبّت صوتاً عربياً ذكورياً في إعدادات النظام (مثل «Maged» أو «Hamed»).';
+    const vs = N.arabicVoices().filter(v => !N.isFemale(v)), dev = N.useDevice(), chosen = N.pickVoice();
+    sel.innerHTML = `<option value="">صوت الموقع (الأوضح)</option>${vs.map(v => `<option value="${esc(v.voiceURI)}" ${dev && chosen?.voiceURI === v.voiceURI ? 'selected' : ''}>صوت الجهاز: ${esc(v.name)}</option>`).join('')}`;
   }
   cap.addEventListener('click', (e) => { const ad = e.target.closest('[data-adab]'); if (ad) { const l = cap.querySelector('.sim-adab'); if (l) { l.hidden = !l.hidden; store.set('simAdab', !l.hidden); ad.classList.toggle('on', !l.hidden); } return; } });
   cap.addEventListener('click', (e) => { if (!e.target.closest('[data-ayah]') || !current) return; const ay = ayahOf(current.t); if (ay) { N.stop(); PL.playRange(ay[0], ay[1], ay[2], { reciter: 'minshawi' }); } });
   N.onVoices(fillVoices);
-  $('#vSel')?.addEventListener('change', (e) => { if (e.target.value) store.set('narratorVoice', e.target.value); $('#vNote').textContent = ''; if ($('#vOn').checked && current) narrate(current); });
+  $('#vSel')?.addEventListener('change', (e) => { store.set('narratorSrc', e.target.value ? 'device' : 'site'); if (e.target.value) store.set('narratorVoice', e.target.value); $('#vNote').textContent = ''; if ($('#vOn').checked && current) narrate(current); });
   $('#vOn')?.addEventListener('change', (e) => { store.set('narratorOn', e.target.checked); if (e.target.checked && current) narrate(current); else N.stop(); });
   if ($('#vOn')) $('#vOn').checked = !!store.get('narratorOn');
   const tickSteps = (dt) => {

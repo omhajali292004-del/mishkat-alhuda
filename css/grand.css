@@ -15,7 +15,7 @@
 
 :root {
   --display-font: 'Mishkat Thuluth', 'Amiri', serif;
-  --head-font: 'Amiri', 'Noto Naskh Arabic', serif;
+  --head-font: 'Amiri', 'Tajawal', serif;
   --gold: #d9b566; --gold-hi: #f3dc9c; --gold-lo: #a37a2c; --silk: #0b0d0c;
   --stitch: linear-gradient(90deg, transparent 0 1px, var(--gold) 1px 7px, transparent 7px 9px);
   /* تطريز حزام الكسوة: معيّنات ومحاريب متتابعة */
@@ -220,3 +220,6 @@ h1, h2 { font-weight: 700; text-wrap: balance; }
 .xp-cine { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .xp-cine b { font: 400 30px/1.4 var(--display-font); color: var(--gold-hi); } .xp-cine button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid rgb(255 255 255 / .3); background: none; color: #fff; } .xp-cine svg { width: 16px; height: 16px; }
 .xp-bar { grid-template-columns: repeat(6, 1fr) !important; } .xp-bar button { padding-inline: 2px !important; min-width: 0; } .xp-bar button span { font-size: 12.5px; }
 .xp-start { font-family: var(--head-font); font-weight: 700; }
+/* شريط المصحف على الجوال: اسم السورة في سطر، والأزرار في سطر */
+@media (max-width: 480px) { .mbar { flex-wrap: wrap; justify-content: space-between; } .mb-title { order: -1; flex: 1 0 100%; max-width: none; } .mbar .spacer { display: none; } }
+.xp-cap-c button.wide { white-space: nowrap; }

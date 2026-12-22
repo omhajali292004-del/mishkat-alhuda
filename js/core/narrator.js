@@ -2,13 +2,38 @@
 //  الشرح الصوتي — قراءة نص الخطوات بصوت عربي ذكوري عبر Web Speech (speechSynthesis)
 //  لا يُختار صوت أنثوي تلقائياً أبداً: يُعتمد صوت معروف أنه ذكوري، أو يختاره المستخدم.
 // =====================================================================
-import { store } from './util.js';
+import { store, local } from './util.js';
+
+// ---------- الراوي المسجّل ----------
+// صوت عربي ذكوري عصبي (Supertonic 3) سُجّلت به شروح الموقع مسبقاً، فيسمعه الجميع بالجودة نفسها
+// على أي جهاز. ما ليس له تسجيل يُقرأ بصوت الجهاز.
+const strip = (t) => String(t).replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').replace(/[^\u0621-\u064A0-9\u0660-\u0669\uFDFA]/g, '');
+export function keyOf(text) {
+  let a = 0x811c9dc5, b = 0x1000193; const s = strip(text);
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b + c, 2654435761) >>> 0; b ^= b >>> 13; }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+let bank = null; const player = typeof Audio !== 'undefined' ? new Audio() : null; if (player) player.preload = 'auto';
+export const ready = local('voice.json').then(d => { bank = new Set(d.keys); }).catch(() => { bank = new Set(); });
+export const hasRecorded = (text) => !!bank?.has(keyOf(text));
+export const useDevice = () => store.get('narratorSrc') === 'device';
+function playRecorded(text, onend) {
+  const my = ++token; current = player;
+  player.onended = () => { if (my === token) { current = null; onend?.(); } };
+  player.onerror = () => { if (my === token) { current = null; if (!speakDevice(text, { onend })) onend?.(); } };
+  player.src = `assets/voice/${keyOf(text)}.mp3`; player.playbackRate = store.get('narratorRate', 1);
+  player.play().catch(e => { if (my === token && e.name === 'NotAllowedError') { current = null; onend?.(); } });
+  return true;
+}
+/** يقرأ الشرح: التسجيل إن وُجد، وإلا صوت الجهاز */
+export function speak(text, opt = {}) { stop(); return !useDevice() && hasRecorded(text) ? playRecorded(text, opt.onend) : speakDevice(text, opt); }
 
 const MALE = /(maged|majed|hamed|naayf|shakir|fahed|hamdan|omar|tarik|tariq|hassan|bassel|moaz|rami|saleh|taim|khalid|ahmad|male|ذكر|رجل)/i;
 const FEMALE = /(zariyah|hoda|salma|laila|layla|amina|amna|rana|mouna|mona|sana|fatima|hala|noura|nora|female|zeina|mariam|sara|lana|aisha|iman|dalia|reem)/i;
-export const supported = () => 'speechSynthesis' in window;
+const synth = () => 'speechSynthesis' in window;
+export const supported = () => true;
 export function arabicVoices() {
-  if (!supported()) return [];
+  if (!synth()) return [];
   return speechSynthesis.getVoices().filter(v => /^ar/i.test(v.lang));
 }
 export const isMale = (v) => MALE.test(v.name) && !FEMALE.test(v.name);
@@ -29,7 +54,7 @@ export function pickVoice() {
   if (saved) { const v = vs.find(x => x.voiceURI === saved || x.name === saved); if (v) return v; }
   return vs.filter(isMale).sort((a, b) => score(b) - score(a))[0] || null;
 }
-export function onVoices(cb) { if (!supported()) return; speechSynthesis.addEventListener?.('voiceschanged', cb); setTimeout(cb, 400); }
+export function onVoices(cb) { if (!synth()) return; speechSynthesis.addEventListener?.('voiceschanged', cb); setTimeout(cb, 400); }
 let current = null, token = 0;
 // تقسيم النص إلى جمل قصيرة: بعض المتصفحات تقطع القراءة الطويلة فجأة، والجمل القصيرة أوضح وقفاتها
 function chunks(text) {
@@ -39,8 +64,8 @@ function chunks(text) {
   if (cur) out.push(cur);
   return out.filter(Boolean);
 }
-export function speak(text, { onend } = {}) {
-  stop();
+function speakDevice(text, { onend } = {}) {
+  if (!synth()) return false;
   const v = pickVoice();
   if (!v) return false;
   const my = ++token, list = chunks(text);
@@ -58,4 +83,4 @@ export function speak(text, { onend } = {}) {
   next();
   return true;
 }
-export function stop() { token++; current = null; if (supported()) speechSynthesis.cancel(); }
+export function stop() { token++; current = null; if (player && !player.paused) player.pause(); if (synth()) speechSynthesis.cancel(); }

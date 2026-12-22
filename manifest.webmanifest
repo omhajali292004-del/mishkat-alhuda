@@ -7,7 +7,7 @@
   "display": "standalone",
   "dir": "rtl",
   "lang": "ar",
-  "background_color": "#eef4f0",
-  "theme_color": "#0c3b2e",
+  "background_color": "#0b0d0c",
+  "theme_color": "#0b0d0c",
   "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }
