@@ -168,7 +168,7 @@ class Engine {
     this.updaters.clear(); this.follow = null; this.eyes = null; this.subject = null;
     this.scene.traverse(o => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach(x => { x.map?.dispose?.(); x.dispose?.(); }); });
     this.scene.clear();
-    this.scene.fog = null; this.scene.userData.gloss = null; this.scene.userData.hero = null;
+    this.scene.fog = null; this.scene.userData.gloss = null; this.scene.userData.hero = null; this.scene.userData.roadY = null;
     this.scene.environment = this.envMap; this.scene.environmentIntensity = .18; this.scene.userData.envFile = null;
   }
   dispose() {
@@ -1116,18 +1116,22 @@ function buildMinaGLB(scene) {
     for (const x of [-380, 380]) { const h = hills.clone(); h.position.set(x, 45, 0); scene.add(h); }
   }
   const Hm = rs ? rs.H : () => 0;
+  let roadY = Hm;
   if (rs) {   // خيام 8×8 م موزعة داخل كل مخيّم حقيقي
     const [cx, cz] = rs.J.center, L = [], keep = QLEVEL === 'low' ? 330 : 900;
     for (const [tx, tz, w, d, rot] of rs.J.tents) { const a = Math.max(1, Math.round(w / 8.2)), b = Math.max(1, Math.round(d / 8.2)), c = Math.cos(rot), q = Math.sin(rot); for (let i = 0; i < a; i++) for (let k = 0; k < b; k++) { const u = (i - (a - 1) / 2) * 8, v = (k - (b - 1) / 2) * 8, x = tx - cx + u * c + v * q, z = tz - cz - u * q + v * c; if (Math.abs(z) < 13.5 || Math.hypot(x, z) > keep) continue; L.push([x, Hm(x, z) - .1, z, rot + (k % 2 ? 0 : Math.PI), 1]); } }
     ARC.minaTents(scene, L); scene.userData.tents = L.length;
     const [kx, kz] = [rs.J.khayf[0] - cx, rs.J.khayf[1] - cz]; if (Math.hypot(kx, kz) < 1300) { const y = Hm(kx, kz); ARC.mosque(scene, { x: kx, y, z: kz, W: 150, D: 100, H: 12, bay: 7.5, domes: [[0, 0, 9]], mins: [[-76, -51, .5], [76, -51, .5], [-76, 51, .5], [76, 51, .5]] }); const l = label('مسجد الخيف', { size: 8 }); l.position.set(kx, y + 58, kz); scene.add(l); }
-    ARC.ribbons(scene, [[[-420, 0], [-200, 0], [0, 0], [200, 0], [420, 0]]], Hm, { w: 20, lift: .05 });
+    const RL = ARC.ribbons(scene, [[[-420, 0], [-200, 0], [0, 0], [200, 0], [420, 0]]], Hm, { w: 20, lift: .05 });
+    // ارتفاع سطح الطريق عند x ليقف الناس فوقه لا داخله
+    roadY = (x, z) => { if (Math.abs(z) > 10) return Hm(x, z); const u = Math.max(0, Math.min(RL.length - 1.001, (x - RL[0][0]) / (RL[RL.length - 1][0] - RL[0][0]) * (RL.length - 1))), i = Math.floor(u); return RL[i][1] + (RL[i + 1][1] - RL[i][1]) * (u - i) + .055; };
+    scene.userData.roadY = roadY;
     const P = []; for (let x = -390; x <= 390; x += 26) P.push([x, Hm(x, 10.6) - .1, 10.6, Math.PI / 2, 1], [x + 13, Hm(x + 13, -10.6) - .1, -10.6, Math.PI / 2, 1]); ARC.lampPosts(scene, P);
   }
   signAt(scene, 'SignMina', -14, 14, 0, 30);
   const C = crowd(scene, 600, { mixed: true });
   const ppl = Array.from({ length: 600 }, () => ({ x: -250 + Math.random() * 500, z: (Math.random() - .5) * 16, v: (Math.random() < .5 ? -1 : 1) * (1 + Math.random()) }));
-  const upd = (dt) => { ppl.forEach((p, i) => { p.x += p.v * dt; if (p.x > 260) p.x = -260; if (p.x < -260) p.x = 260; C.set(i, p.x, Hm(p.x, p.z), p.z, p.v > 0 ? -Math.PI / 2 : Math.PI / 2); }); C.commit(); };
+  const upd = (dt) => { ppl.forEach((p, i) => { p.x += p.v * dt; if (p.x > 260) p.x = -260; if (p.x < -260) p.x = 260; C.set(i, p.x, roadY(p.x, p.z), p.z, p.v > 0 ? -Math.PI / 2 : Math.PI / 2); }); C.commit(); };
   const lb = label('منى — مدينة الخيام', { size: 4 }); lb.position.set(0, 26 + Hm(0, -40), -40); scene.add(lb);
   return { upd, H: Hm };
 }
@@ -1487,7 +1491,7 @@ export async function mount(view, ctx) {
       const big = n.startsWith('map');
       eng.fp.ground = big ? (x, z) => map.H(x, z) : () => 0; eng.fp.bounds = big ? 1400 : 380; eng.fp.center = big ? V3(700, 0, 60) : V3(0, 0, 0); eng.fp.speed = big ? 60 : 4; eng.fp.eye = big ? 3 : 1.65;
     };
-    const place = (p, r) => { me.root.position.copy(p); me.root.rotation.y = r; };
+    const place = (p, r) => { me.root.position.copy(p); const ry = eng.scene.userData.roadY; if (ry) me.root.position.y = ry(p.x, p.z); me.root.rotation.y = r; };
     // المواقع بالاسم (تُحسب من المسار الحقيقي) أو بالأرقام في الخريطة التقريبية
     const UF = { haram: 0, jamarat: .25, mina: .42, muzdalifah: .63, arafat: 1 }, CF = { mina: [590, 10, 120, 50], arafat: [1430, 120, 180, 120], muzdalifah: [900, 80, 100, 60], jamarat: [430, -26, 70, 25] };
     const U = (v) => typeof v === 'string' ? (map?.u?.[v] ?? UF[v]) : v;
