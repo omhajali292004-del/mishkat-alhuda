@@ -10,6 +10,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { patch, cloth } from './sim3d-fx.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const BASE = new URL('../../assets/models/', import.meta.url).href;
@@ -128,14 +130,14 @@ export class Person {
     this.bones = {};
     root.traverse(o => {
       if (o.isBone) this.bones[o.name] = o;
-      if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; }
+      if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (/^(Ihram|Thobe)/.test(o.material?.name || '')) cloth(o.material); }
     });
     // ألوان مخصّصة لكل شخص (تنويع الحشد والصفوف)
     root.traverse(o => {
       if (!o.isMesh) return;
       const m = o.material; if (!m) return;
       if (skin != null && /Skin/.test(m.name)) { o.material = m.clone(); o.material.color.set(skin); }
-      if (robe != null && /Thobe/.test(m.name)) { o.material = m.clone(); o.material.color.set(robe); }
+      if (robe != null && /Thobe/.test(m.name)) { o.material = m.clone(); o.material.userData = {}; cloth(o.material); o.material.color.set(robe); }
     });
     this.beard = beard;
     this.setOutfit(outfit);
@@ -397,11 +399,11 @@ function walkShader(mesh, mats, H) {
   mesh.onBeforeRender = () => { uT.value = performance.now() / 1000; };
   const k = H / 1.84;   // نسب الجسم بالنسبة لطول 1.84 م
   for (const m of mats) {
-    m.onBeforeCompile = (sh) => {
+    patch(m, `walk${k.toFixed(3)}`, (sh) => {
       sh.uniforms.uT = uT;
-      sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      sh.vertexShader = 'uniform float uT; attribute float aId;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       {
-        float id = float(gl_InstanceID);
+        float id = aId;
         float ph = uT * 6.6 + fract(sin(id * 12.9898) * 43758.5453) * 6.2832;
         float hipY = ${(.95).toFixed(2)} * ${k.toFixed(3)}, shY = 1.42 * ${k.toFixed(3)};
         float side = smoothstep(-0.07, 0.07, transformed.x) * 2.0 - 1.0;          // يسار/يمين بلا تمزق في المنتصف
@@ -419,31 +421,108 @@ function walkShader(mesh, mats, H) {
         transformed.z = e.x * sin(aa) + e.y * cos(aa);
         transformed.y += 0.022 * abs(cos(ph)) - 0.011;
       }`);
-    };
-    m.needsUpdate = true;
+    });
   }
 }
 
+// ألوان ثياب وبشرة متفاوتة لكل فرد في الحشد (يُميَّز القماش من الجلد بتشبّع اللون)
+function tintShader(m) {
+  return patch(m, 'tint', (sh) => {
+    sh.vertexShader = 'attribute vec4 aTint; varying vec4 vTint;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTint = aTint;');
+    sh.fragmentShader = 'varying vec4 vTint;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+        float cl = smoothstep(.55, .72, lo / max(hi, .001)) * smoothstep(.2, .4, hi);
+        diffuseColor.rgb *= mix(vec3(vTint.a, vTint.a * .94, vTint.a * .9), vTint.rgb, cl); }`);
+  });
+}
+
+let crowdCam = null;
+/** كاميرا المشهد: يُستبدل أقرب أفراد الحشد إليها بمجسم مفصّل. */
+export function setCrowdCamera(c) { crowdCam = c; }
+
+// مجسم مفصّل ساكن (واقف بالإحرام أو الثوب) من هيكل الشخص، بألوان في الرؤوس — يُبنى مرة واحدة
+const hdCache = new WeakMap();
+function bakeStanding(gltf, outfit) {
+  const byOutfit = hdCache.get(gltf) || hdCache.set(gltf, {}).get(gltf);
+  if (byOutfit[outfit]) return byOutfit[outfit];
+  const p = new Person(gltf, { outfit });
+  p.root.updateMatrixWorld(true);
+  const parts = [], v = new THREE.Vector3(), COL = { Ihram: [.86, .85, .82], Thobe: [.86, .85, .82], Taqiyah: [.88, .88, .86], Hair: [.035, .028, .024], Sandal: [.12, .07, .04], Skin: [.60, .36, .23] };
+  p.model.traverse(o => {
+    if (!o.isMesh) return;
+    for (let q = o; q; q = q.parent) if (!q.visible) return;
+    const src = o.geometry, n = src.attributes.position.count, g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const c = COL[Object.keys(COL).find(k => (o.material?.name || '').startsWith(k))] || [.6, .5, .4];
+    if (o.isSkinnedMesh) o.skeleton.update();
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i); if (o.isSkinnedMesh) o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); v.toArray(pos, i * 3); col.set(c, i * 3); }
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(src.index ? Array.from(src.index.array) : Array.from({ length: n }, (_, i) => i));
+    g.computeVertexNormals(); parts.push(g);
+  });
+  return (byOutfit[outfit] = mergeGeometries(parts));
+}
+
 /** حشد من نسخة خفيفة للشخص (InstancedMesh واحد). */
-export function crowdFrom(gltf, n, { kind = 'CrowdIhram', mixed = false, walk = false } = {}) {
+export function crowdFrom(gltf, n, { kind = 'CrowdIhram', mixed = false, walk = false, quality = 'med' } = {}) {
   const { geo, mat } = meshPart(gltf, kind);
   geo.translate(-geo.boundingBox?.getCenter?.(new THREE.Vector3())?.x || 0, 0, 0);
   geo.computeBoundingBox();
   const c = geo.boundingBox.getCenter(new THREE.Vector3());
   geo.translate(-c.x, -geo.boundingBox.min.y, -c.z);
   const m = Array.isArray(mat) ? mat.map(x => x.clone()) : mat.clone();
-  const mesh = new THREE.InstancedMesh(geo, m, n);
-  mesh.castShadow = false; mesh.receiveShadow = true; mesh.frustumCulled = false;
-  if (walk) walkShader(mesh, Array.isArray(m) ? m : [m], geo.boundingBox.max.y - geo.boundingBox.min.y);
-  if (mixed) {
-    const col = new THREE.Color();
-    for (let i = 0; i < n; i++) { col.setHSL(0.07, 0.25, 0.55 + Math.random() * 0.45); mesh.setColorAt(i, col); }
+  const H = geo.boundingBox.max.y - geo.boundingBox.min.y, mats = Array.isArray(m) ? m : [m];
+  const ids = new Float32Array(n), tint = new Float32Array(n * 4), col = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    ids[i] = i; col.setHSL(.09, .08 + Math.random() * .14, mixed ? .68 + Math.random() * .2 : .85);
+    tint.set([col.r * 1.12, col.g * 1.12, col.b * 1.12, mixed ? .45 + Math.random() * .85 : 1], i * 4);
   }
-  const M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const attrs = (g, id, tn) => { g.setAttribute('aId', new THREE.InstancedBufferAttribute(id, 1)); g.setAttribute('aTint', new THREE.InstancedBufferAttribute(tn, 4)); };
+  attrs(geo, ids, tint);
+  mats.forEach(x => { if (walk) x.userData = { ...x.userData, fxKey: '' }; tintShader(x); cloth(x, { amp: .8, whiteOnly: true }); });
+  const mesh = new THREE.InstancedMesh(geo, m, n), extra = [];
+  const setup = (ms, mt, h) => {
+    ms.receiveShadow = true; ms.frustumCulled = false; ms.castShadow = quality === 'high' || (quality === 'med' && ms !== mesh);
+    if (!walk) return;
+    walkShader(ms, mt, h);
+    const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); const keep = ms.onBeforeRender;
+    walkShader(ms, [dm], h); const k2 = ms.onBeforeRender; ms.onBeforeRender = () => { keep(); k2(); }; ms.customDepthMaterial = dm;
+  };
+  setup(mesh, mats, H);
+  // أقرب الأفراد إلى الكاميرا بمجسم مفصّل
+  const NH = quality === 'high' ? 48 : quality === 'med' ? 18 : 0;
+  let hd = null;
+  if (NH) {
+    const g = bakeStanding(gltf, kind === 'CrowdThobe' ? 'thobe' : 'ihram').clone(); g.computeBoundingBox();
+    g.translate(0, -g.boundingBox.min.y, 0); attrs(g, new Float32Array(NH), new Float32Array(NH * 4));
+    const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .86, side: THREE.DoubleSide });
+    tintShader(hm); cloth(hm, { amp: 1, whiteOnly: true });
+    hd = new THREE.InstancedMesh(g, hm, NH); hd.count = 0; setup(hd, [hm], g.boundingBox.max.y - g.boundingBox.min.y); extra.push(hd);
+  }
+  // ظل تلامس تحت كل فرد حين لا تُسقط الحشود ظلالاً حيّة
+  let blob = null;
+  if (quality !== 'high') {
+    const b = blobShadow(.42); b.geometry.rotateX(-Math.PI / 2);
+    blob = new THREE.InstancedMesh(b.geometry, b.material, n); blob.frustumCulled = false; blob.renderOrder = 1; extra.push(blob);
+  }
+  const M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), Z = new THREE.Matrix4().makeScale(0, 0, 0);
+  const near = [];
   return {
-    mesh, n,
-    set(i, x, y, z, rot = 0, sc = 1) { q.setFromAxisAngle(up, rot); s.setScalar(sc); p.set(x, y, z); M4.compose(p, q, s); mesh.setMatrixAt(i, M4); },
-    commit() { mesh.instanceMatrix.needsUpdate = true; },
+    mesh, n, extra,
+    set(i, x, y, z, rot = 0, sc = 1) {
+      q.setFromAxisAngle(up, rot); s.setScalar(sc); p.set(x, y, z); M4.compose(p, q, s); mesh.setMatrixAt(i, M4);
+      if (blob) { p.y += .025; M4.setPosition(p); blob.setMatrixAt(i, M4); }
+      if (hd && crowdCam) { const c = crowdCam.position, d = (c.x - x) ** 2 + (c.y - y - 1) ** 2 + (c.z - z) ** 2; if (d < 900) near.push([d, i]); }
+    },
+    commit() {
+      if (hd) {
+        near.sort((a, b) => a[0] - b[0]); hd.count = Math.min(NH, near.length);
+        const A = hd.geometry.attributes;
+        for (let k = 0; k < hd.count; k++) { const i = near[k][1]; mesh.getMatrixAt(i, M4); hd.setMatrixAt(k, M4); mesh.setMatrixAt(i, Z); A.aId.array[k] = i; for (let j = 0; j < 4; j++) A.aTint.array[k * 4 + j] = tint[i * 4 + j]; }
+        near.length = 0; A.aId.needsUpdate = A.aTint.needsUpdate = true; hd.instanceMatrix.needsUpdate = true;
+      }
+      if (blob) blob.instanceMatrix.needsUpdate = true;
+      mesh.instanceMatrix.needsUpdate = true;
+    },
   };
 }
 

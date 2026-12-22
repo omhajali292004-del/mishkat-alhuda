@@ -18,6 +18,7 @@ import * as N from '../core/narrator.js';
 import * as PL from '../core/player.js';
 import * as AS from './sim3d-assets.js';
 import { A, P, walkPose } from './sim3d-poses.js';
+import * as FX from './sim3d-fx.js';
 import { buildCity, mountExplore, ICON } from './sim3d-explore.js';
 
 // المجسمات المحمّلة (تُملأ قبل بناء المشاهد؛ إن تعذّر التحميل تُستخدم البدائل الإجرائية)
@@ -29,8 +30,8 @@ let RENDERER = null;
 // منخفضة: بلا ظلال حيّة ودقة أقل وحشود أخف — للجوالات الضعيفة
 const QPROF = {
   low: { dpr: 1, aa: false, shadow: 0, crowd: .35, env: .8 },
-  med: { dpr: 1.5, aa: true, shadow: 1024, crowd: .7, env: 1 },
-  high: { dpr: 2, aa: true, shadow: 2048, crowd: 1, env: 1 },
+  med: { dpr: 2, aa: true, shadow: 2048, crowd: .8, env: 1 },
+  high: { dpr: 2, aa: true, shadow: 4096, crowd: 1.5, env: 1 },
 };
 function detectQuality() {
   const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
@@ -38,6 +39,8 @@ function detectQuality() {
   try { const c = document.createElement('canvas').getContext('webgl'); const e = c && c.getExtension('WEBGL_debug_renderer_info'); gpu = e ? String(c.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; } catch { /* */ }
   const weakGpu = /Mali-[2-7]|Mali-G(31|51|52|57)|Adreno \(TM\) ?[2-5]\d\d|Adreno [2-5]\d\d|PowerVR|SwiftShader|llvmpipe/i.test(gpu);
   const mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+  // Safari على iOS لا يفصح عن الذاكرة ويقلّل عدد الأنوية المعلن، فلا يُحكم عليه بهما
+  if (/iPhone|iPad/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)) return 'med';
   if (weakGpu || mem <= 3 || cores <= 4) return 'low';
   if (mobile || mem <= 6) return 'med';
   return 'high';
@@ -69,7 +72,7 @@ const lerp = THREE.MathUtils.lerp;
 class Engine {
   constructor(host) {
     this.host = host;
-    this.renderer = new THREE.WebGLRenderer({ antialias: QP.aa, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.dprMax = Math.min(devicePixelRatio || 1, QP.dpr);
     this.dpr = this.dprMax;
     this.renderer.setPixelRatio(this.dpr);
@@ -77,11 +80,15 @@ class Engine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = QP.shadow > 0;
-    this.renderer.shadowMap.type = QLEVEL === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // المعالجة السينمائية (تتطلب أهدافاً عائمة؛ وإلا يُستخدم العرض المباشر)
+    if (QLEVEL !== 'low' && this.renderer.extensions.has('EXT_color_buffer_float')) this.post = new FX.Post(this.renderer, QLEVEL);
+    this.slow = 0;
     host.prepend(this.renderer.domElement);
     // إضاءة محيطية واقعية (PMREM + RoomEnvironment) لانعكاسات الذهب والرخام والقماش
     this.envMap = AS.roomEnvironment(this.renderer);
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.05, 6000);
+    AS.setCrowdCamera(this.camera);
     this.scene = new THREE.Scene();
     this.clock = { last: performance.now(), paused: false, getDelta() { const n = performance.now(), d = (n - this.last) / 1000; this.last = n; return this.paused ? 0 : d; }, stop() { this.paused = true; }, start() { this.paused = false; this.last = performance.now(); } };
     this.orbit = new OrbitControls(this.camera, this.renderer.domElement);
@@ -101,7 +108,7 @@ class Engine {
   }
   resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
-    this.renderer.setSize(w, h, false);
+    this.renderer.setSize(w, h, false); this.post?.setSize(w, h, this.dpr);
     this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();
   }
   tick() {
@@ -122,7 +129,7 @@ class Engine {
       if (near) this.shoulder(dt); else if (this.follow && this.mode === 'guided') this.follow();
       this.orbit.update(); if (this.mode !== 'orbit' || this.fly) this.camera.lookAt(this.orbit.target);
     }
-    this.renderer.render(this.scene, this.camera);
+    this.post ? this.post.render(this.scene, this.camera) : this.renderer.render(this.scene, this.camera);
     // قياس الإطارات وتكييف الدقة
     this.frames++; this.fpsT += dt;
     if (this.fpsT >= 1) {
@@ -130,6 +137,9 @@ class Engine {
       const lo = QLEVEL === 'low' ? .6 : .8;
       if (this.fps < 42 && this.dpr > lo) { this.dpr = Math.max(lo, this.dpr - .2); this.renderer.setPixelRatio(this.dpr); this.resize(); }
       else if (this.fps > 58 && this.dpr < this.dprMax) { this.dpr = Math.min(this.dprMax, this.dpr + .1); this.renderer.setPixelRatio(this.dpr); this.resize(); }
+      // بطء مستمر رغم أقل دقة: أطفئ أثقل المؤثرات تباعاً
+      this.slow = this.fps < 30 && this.dpr <= lo + .01 ? this.slow + 1 : 0;
+      if (this.slow >= 3 && this.post) { this.slow = 0; this.post.degrade(); }
       this.onFps?.(this.fps);
     }
   }
@@ -156,12 +166,12 @@ class Engine {
     this.updaters.clear(); this.follow = null; this.eyes = null; this.subject = null;
     this.scene.traverse(o => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach(x => { x.map?.dispose?.(); x.dispose?.(); }); });
     this.scene.clear();
-    this.scene.fog = null;
+    this.scene.fog = null; this.scene.userData.gloss = null;
     this.scene.environment = this.envMap; this.scene.environmentIntensity = .18; this.scene.userData.envFile = null;
   }
   dispose() {
     this.running = false; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.fp.enable(false);
-    this.clear(); this.renderer.dispose(); this.renderer.domElement.remove();
+    this.clear(); this.post?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
   }
 }
 
@@ -228,6 +238,7 @@ function label(text, { size = 1, color = '#fff', bg = 'rgba(6,30,22,.78)' } = {}
     g.fillText(text, w / 2, h / 2 + 4);
   });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true }));
+  s.material.toneMapped = false; s.layers.enable(1);   // تُعاد فوق الصورة النهائية فلا تعتمها المؤثرات
   s.scale.set(4 * size, 1 * size, 1); s.renderOrder = 10;
   return s;
 }
@@ -238,10 +249,12 @@ function lights(scene, { sun = 1.6, sky = 0xbfd8ff, ground = 0x6b5a44, hemi = .9
   scene.add(d);
   return { h, d };
 }
-function skyDome(scene, top = '#7fb2e5', bottom = '#f6e7c8', r = 3000, mid = null) {
+function skyDome(scene, top = '#7fb2e5', bottom = '#f6e7c8', r = 3000, mid = null, sky = {}) {
   const tx = canvasTex(4, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, top); if (mid) gr.addColorStop(.36, mid); gr.addColorStop(mid ? .5 : .55, bottom); gr.addColorStop(1, bottom); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 16), new THREE.MeshBasicMaterial({ map: tx, side: THREE.BackSide, fog: false, depthWrite: false }));
-  m.userData.sky = true; scene.add(m); return m;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), new THREE.MeshBasicMaterial({ map: tx, side: THREE.BackSide, fog: false, depthWrite: false }));
+  m.userData.sky = true; scene.add(m);
+  const c = new THREE.Color(top), dark = c.r + c.g + c.b < .12;
+  return FX.realSky(m, { day: dark ? 0 : 1, sun: [30, 60, 20], ...sky });
 }
 
 // ---------- زخارف وتفاصيل بصرية مشتركة ----------
@@ -385,7 +398,7 @@ function walkCycle(person, phase, style = 'walk') {
 
 // حشود: InstancedMesh لأجساد ورؤوس مبسّطة
 function crowd(scene, n, opts = {}) {
-  if (GL.person) { const c = AS.crowdFrom(GL.person, n, { kind: opts.kind || 'CrowdIhram', mixed: opts.mixed, walk: opts.walk }); scene.add(c.mesh); return c; }
+  if (GL.person) { const c = AS.crowdFrom(GL.person, n, { kind: opts.kind || 'CrowdIhram', mixed: opts.mixed, walk: opts.walk, quality: QLEVEL }); scene.add(c.mesh, ...c.extra); return c; }
   return procCrowd(scene, n, opts);
 }
 function procCrowd(scene, n, { color = 0xffffff, mixed = false } = {}) {
@@ -638,7 +651,7 @@ function haramReal(scene) {
     o.castShadow = QLEVEL === 'high' && /^(Portico|PorticoDomes|MatafBldg)$/.test(n);
     if (/^(Lamps|MatafInterior|PorticoGold)$/.test(n)) o.castShadow = false;
     const ms = Array.isArray(o.material) ? o.material : [o.material];
-    ms.forEach(m => { if (m.name === 'CourtMarble') { m.envMapIntensity = 1.2; m.roughness = .18; } if (m.name === 'LampGlow' || m.name === 'InteriorLit') m.userData.glow = true; });
+    ms.forEach(m => { if (m.name === 'CourtMarble') { FX.marbleFloor(m); m.envMapIntensity = 1; } if (m.name === 'LampGlow' || m.name === 'InteriorLit') m.userData.glow = true; });
   });
   scene.add(g);
   scene.userData.haram = g;
@@ -662,15 +675,16 @@ function addKaabaGLB(K) {
 function buildHaram(scene, { crowdN = 1400 } = {}) {
   scene.background = null;
   // عصرٌ ذهبي: شمس منخفضة دافئة وظلال طويلة وسماء تتدرج إلى الكهرماني
-  skyDome(scene, '#2c66b4', '#f4cf98', 3000, '#86b4e0');
+  skyDome(scene, '#2a62b0', '#f2cb95', 3000, '#83b0de', { sun: [-95, 62, 80], clouds: .7 });
+  scene.userData.gloss = { y: 0, k: 1 };
   scene.fog = new THREE.Fog(0xf1d2a6, 260, 1300);
-  useHDR(scene, 'quarry_01_1k.hdr', .5);
-  const L = lights(scene, { sun: 2.6, hemi: .55, sky: 0xc9dcff, ground: 0x8a6a48, sunPos: [-95, 70, 80], size: 95, sunColor: 0xffd6a0 });
+  useHDR(scene, 'quarry_01_1k.hdr', .42);
+  const L = lights(scene, { sun: 3.0, hemi: .42, sky: 0xb9d2ff, ground: 0x9a7a58, sunPos: [-95, 62, 80], size: 78, sunColor: 0xffd6a0 });
   L.d.shadow.camera.far = 400; L.d.shadow.bias = -.0004; L.d.shadow.normalBias = .04;
   crowdN = Math.round(crowdN * QP.crowd);
   const marble = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#f4f2ee'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(160,160,170,.25)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.moveTo(Math.random() * w, Math.random() * h); g.bezierCurveTo(Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h); g.stroke(); } g.strokeStyle = 'rgba(120,120,120,.35)'; g.strokeRect(0, 0, w, h); }, [40, 40]);
   const real = REAL();
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(real ? 150 : 400, real ? 96 : 64), M.std(0xffffff, { map: marble, roughness: .35 }));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(real ? 150 : 400, real ? 96 : 64), FX.marbleFloor(M.std(0xffffff, { roughness: .35 })));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   // الكعبة المشرفة
   // في المدينة الحقيقية: المشهد مدوّر بزاوية φ ليصطف المسعى على المحور z، فتُدار الكعبة بالقدر نفسه (أركانها نحو الجهات الأصلية)
@@ -699,9 +713,17 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   else haramSurroundProc(scene, marble, { MX, SAFA, MARWA, G1, G2 });
   // الحشود حول الكعبة
   const C = crowd(scene, crowdN, { mixed: true, walk: true });
-  const peeps = Array.from({ length: crowdN }, () => ({ r: 12 + Math.random() ** .7 * 42, a: Math.random() * Math.PI * 2, v: .08 + Math.random() * .06 }));
+  const peeps = Array.from({ length: crowdN }, () => ({ r: 16.8 + Math.random() ** 1.7 * 37, a: Math.random() * Math.PI * 2, v: .08 + Math.random() * .06, s: .92 + Math.random() * .14 }));
+  // موضع مجسم المقام الفعلي (الزجاج)، وإلا الموضع الحسابي
+  const mq = P.maqam.clone();
+  K.updateMatrixWorld(true);
+  K.traverse(o => { if (o.isMesh && o.material?.name === 'glass2') new THREE.Box3().setFromObject(o).getCenter(mq); });
+  const aMq = Math.atan2(-mq.z, mq.x), rMq = Math.hypot(mq.x, mq.z);
   const upd = (dt) => {
-    for (let i = 0; i < peeps.length; i++) { const p = peeps[i]; p.a += dt * p.v * 14 / p.r; C.set(i, Math.cos(p.a) * p.r, 0, -Math.sin(p.a) * p.r, p.a); }
+    for (let i = 0; i < peeps.length; i++) { const p = peeps[i]; p.a += dt * p.v * 14 / p.r; 
+      // ينفرج المسار قليلاً حول مقام إبراهيم فلا يمرّ أحد من خلاله
+      const da = Math.abs(Math.atan2(Math.sin(p.a - aMq), Math.cos(p.a - aMq))), d = p.r - rMq, r = Math.abs(d) < 2 && da < .3 ? p.r + (Math.sign(d) * 2 - d) * ease(1 - da / .3) : p.r;
+      C.set(i, Math.cos(p.a) * r, 0, -Math.sin(p.a) * r, p.a, p.s); }
     C.commit();
   };
   const lbls = [['الحجر الأسود', P.stone, 3.2], ['مقام إبراهيم', P.maqam, 4], ['الركن اليماني', P.yamani, 3.2]];
@@ -711,11 +733,64 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   return { P: { ...P, MX, SAFA, MARWA, G1, G2, zamzam }, upd, city };
 }
 
+// نخلة: جذع مائل قليلاً وسعف مقوّس (هندسة واحدة تُنسخ)
+function palms(scene, spots) {
+  const pos = [], idx = [], R = (i) => { const v = Math.sin(i * 91.7) * 43758.5; return v - Math.floor(v); };
+  for (let f = 0; f < 22; f++) {
+    const a = f * 2.39996, lift = .95 - f / 22 * 1.25, L = 3 + R(f) * .7, N = 7;
+    for (let i = 0; i <= N; i++) {
+      const u = i / N, r = Math.cos(lift * (1 - u * .4)) * L * u + .1, y = Math.sin(lift) * L * u - 2.1 * u * u, w = .46 * Math.sin(Math.PI * Math.min(1, u * .86 + .12));
+      const cx = Math.cos(a) * r, cz = Math.sin(a) * r, sx = -Math.sin(a) * w, sz = Math.cos(a) * w;
+      pos.push(cx + sx, y - w * .45, cz + sz, cx, y, cz, cx - sx, y - w * .45, cz - sz);
+      if (i < N) { const b = (f * (N + 1) + i) * 3; for (const k of [0, 1]) idx.push(b + k, b + k + 1, b + k + 3, b + k + 1, b + k + 4, b + k + 3); }
+    }
+  }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setIndex(idx); lg.computeVertexNormals();
+  const tg = new THREE.CylinderGeometry(.16, .25, 1, 9, 10); tg.translate(0, .5, 0);
+  const tp = tg.attributes.position; for (let i = 0; i < tp.count; i++) { const k = 1 + (Math.round(tp.getY(i) * 10) % 2) * .14; tp.setX(i, tp.getX(i) * k); tp.setZ(i, tp.getZ(i) * k); } tg.computeVertexNormals();
+  const T = new THREE.InstancedMesh(tg, M.std(0x7a6248, { roughness: 1 }), spots.length), V = new THREE.InstancedMesh(lg, M.std(0x4f6b2c, { roughness: .75, side: THREE.DoubleSide }), spots.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V3(0, 1, 0);
+  spots.forEach(([x, z], i) => { const h = 5.5 + R(i + 50) * 3, s = .9 + R(i + 9) * .35; q.setFromAxisAngle(up, R(i) * 6.28); T.setMatrixAt(i, m.compose(V3(x, 0, z), q, V3(1, h, 1))); V.setMatrixAt(i, m.compose(V3(x, h, z), q, V3(s, s, s))); });
+  T.castShadow = V.castShadow = T.receiveShadow = true; T.frustumCulled = V.frustumCulled = false; scene.add(T, V);
+}
+// الميقات: ساحة رخام، وواجهة مسجد بأروقة وقباب ومئذنة، ونخيل، وحجاج
+function miqatGLB(scene, sand) {
+  scene.userData.gloss = { y: .02, k: .7 };
+  useHDR(scene, 'quarry_01_1k.hdr', .42);
+  sand.material.map = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '120,90,50' : '255,245,220'},${Math.random() * .22})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2); } }, [120, 120]);
+  sand.material.color.set(0xc9a878); sand.material.roughness = 1;
+  const plaza = new THREE.Mesh(new THREE.PlaneGeometry(84, 46), FX.marbleFloor(M.std(0xffffff))); plaza.rotation.x = -Math.PI / 2; plaza.position.set(0, .02, -4); plaza.receiveShadow = true; scene.add(plaza);
+  const stone = M.std(0xe6dac2, { roughness: .85 }), W = 6.8, n = 11, Z = -22, D = 26;
+  const box = (w, h, d, x, y, z, mt = stone) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mt); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; scene.add(b); return b; };
+  const bb = new THREE.Box3().setFromObject(AS.instance(GL.haram_env, 'ArcadeBay')), H = Math.min(14, bb.max.y - bb.min.y);
+  const bays = AS.instancedParts(GL.haram_env, 'ArcadeBay', n); for (let i = 0; i < n; i++) bays.set(i, (i - (n - 1) / 2) * W, 0, Z, 0, 1); bays.commit(); scene.add(bays.group);
+  const lamps = AS.instancedParts(GL.haram_env, 'ArcadeLamp', n, { shadows: false }); for (let i = 0; i < n; i++) lamps.set(i, (i - (n - 1) / 2) * W, 0, Z, 0, 1); lamps.commit(); scene.add(lamps.group);
+  box(n * W, H * .96, D, 0, H * .48, Z - D / 2 - 5);
+  const domeM = M.std(0xdcd3bf, { roughness: .55 }), gold = M.std(0xc9a227, { metalness: 1, roughness: .28 });
+  for (const [x, r] of [[-24, 3.4], [-12, 3.4], [0, 6], [12, 3.4], [24, 3.4]]) {
+    const y = H * .96, z = Z - D / 2 - 5;
+    const dr = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.02, r * 1.05, r * .5, 40), stone); dr.position.set(x, y + r * .25, z);
+    const pr = [[r, 0], [r * 1.03, r * .28], [r * .93, r * .6], [r * .66, r * .92], [r * .3, r * 1.14], [.02, r * 1.3]].map(p => new THREE.Vector2(...p));
+    const d = new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(pr).getPoints(24), 40), domeM); d.material.side = THREE.DoubleSide; d.position.set(x, y + r * .5, z);
+    const f = new THREE.Mesh(new THREE.LatheGeometry([[.02, 0], [.3, .3], [.06, .6], [.2, .85], [.04, 1.1], [.01, 2]].map(p => new THREE.Vector2(...p)), 12), gold); f.position.set(x, y + r * 1.78, z);
+    for (const o of [dr, d, f]) { o.castShadow = o.receiveShadow = true; scene.add(o); }
+  }
+  for (const x of [-n * W / 2 - 3, n * W / 2 + 3]) scene.add(AS.place(GL.haram_env, 'Minaret', x, 0, Z - 6, 0, .62));
+  const sp = []; for (let i = 0; i < 9; i++) sp.push([-44, -24 + i * 6], [44, -24 + i * 6]);
+  for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 62 + (i * 37 % 60); sp.push([Math.cos(a) * r, Math.sin(a) * r]); }
+  palms(scene, sp);
+  const lb = label('ميقات ذي الحليفة (أبيار علي)', { size: 2.2 }); lb.position.set(0, H + 13, Z); scene.add(lb);
+  const N = Math.round(70 * QP.crowd), C = crowd(scene, N, { mixed: true });
+  for (let i = 0; i < N; i++) { let x, z; do { x = (Math.random() - .5) * 74; z = -17 + Math.random() * 32; } while (Math.hypot(x, z) < 6); C.set(i, x, .02, z, Math.random() * 6.28, .93 + Math.random() * .12); }
+  C.commit();
+}
+
 function buildMiqat(scene) {
-  skyDome(scene, '#6ea6dc', '#f2dfba'); clouds(scene, 10, 600, 160);
+  skyDome(scene, '#3f7cc4', '#ecd6b0', 3000, '#93bbe2', { sun: [-55, 48, 45] }); GL.haram_env || clouds(scene, 10, 600, 160);
   scene.fog = new THREE.Fog(0xf2dfba, 80, 500);
-  lights(scene, { sun: 2, sunPos: [40, 70, 30], size: 40 });
+  lights(scene, { sun: 3, hemi: .5, sunPos: [-55, 48, 45], size: 60, sunColor: 0xffe2b8 });
   const g = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), M.std(0xd9c39b)); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
+  if (GL.haram_env) return miqatGLB(scene, g);
   const plaza = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), M.std(0xf1ece3)); plaza.rotation.x = -Math.PI / 2; plaza.position.set(0, .01, -12); scene.add(plaza);
   const mq = new THREE.Mesh(new THREE.BoxGeometry(40, 10, 18), M.std(0xf4efe6)); mq.position.set(0, 5, -28); mq.castShadow = true; scene.add(mq);
   for (const x of [-12, 0, 12]) { const d = new THREE.Mesh(new THREE.SphereGeometry(4, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.std(0xeae2d2)); d.position.set(x, 10, -28); scene.add(d); }
@@ -731,8 +806,8 @@ function buildMashaerReal(scene, { night = false } = {}) {
   skyDome(scene, night ? '#070b1c' : '#6aa3dc', night ? '#1c2440' : '#f0dcb4', 5000);
   useHDR(scene, night ? 'moonless_golf_1k.hdr' : 'quarry_01_1k.hdr', night ? .3 : .45);
   scene.fog = new THREE.Fog(night ? 0x0c1226 : 0xead7b4, 900, 4200);
-  lights(scene, { sun: night ? .25 : 1.9, hemi: night ? .3 : .85, shadow: false, sky: night ? 0x334466 : 0xbfd8ff, sunPos: [300, 500, 200] });
-  if (night) { const st = new THREE.BufferGeometry(); const pts = []; for (let i = 0; i < 1500; i++) { const an = Math.random() * Math.PI * 2, e = Math.random() * 1.4; pts.push(Math.cos(an) * 4000 * Math.cos(e), 4000 * Math.sin(e), Math.sin(an) * 4000 * Math.cos(e)); } st.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); scene.add(new THREE.Points(st, new THREE.PointsMaterial({ color: 0xffffff, size: 2, fog: false }))); }
+  lights(scene, { sun: night ? 1.1 : 2.4, sunColor: night ? 0x9fb8ff : 0xfff2dd, hemi: night ? 1.5 : .7, shadow: false, sky: night ? 0x334466 : 0xbfd8ff, sunPos: [300, 500, 200] });
+  if (night) { const st = new THREE.BufferGeometry(); const pts = []; for (let i = 0; i < 1500; i++) { const an = Math.random() * Math.PI * 2, e = Math.random() * 1.4; pts.push(Math.cos(an) * 4000 * Math.cos(e), 4000 * Math.sin(e), Math.sin(an) * 4000 * Math.cos(e)); } st.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); scene.add(new THREE.Points(st, new THREE.PointsMaterial({ color: 0xc8d4ff, size: 1.6, sizeAttenuation: false, fog: false }))); }
   scene.userData.far = 9000;
   const al = Math.atan2(a[1] - h[1], a[0] - h[0]), ca = Math.cos(al), sa = Math.sin(al);
   const T = ([x, z]) => { const dx = x - h[0], dz = z - h[1]; return [dx * ca + dz * sa, -dx * sa + dz * ca]; };
@@ -781,7 +856,7 @@ function buildMashaer(scene, { night = false } = {}) {
   skyDome(scene, night ? '#070b1c' : '#6aa3dc', night ? '#1c2440' : '#f0dcb4', 5000);
   useHDR(scene, night ? 'moonless_golf_1k.hdr' : 'quarry_01_1k.hdr', night ? .3 : .45);
   scene.fog = new THREE.Fog(night ? 0x0c1226 : 0xead7b4, 600, 3200);
-  lights(scene, { sun: night ? .25 : 1.9, hemi: night ? .25 : .85, shadow: false, sky: night ? 0x334466 : 0xbfd8ff, sunPos: [300, 500, 200] });
+  lights(scene, { sun: night ? 1.1 : 2.4, sunColor: night ? 0x9fb8ff : 0xfff2dd, hemi: night ? 1.5 : .7, shadow: false, sky: night ? 0x334466 : 0xbfd8ff, sunPos: [300, 500, 200] });
   if (night) { const st = new THREE.BufferGeometry(); const pts = []; for (let i = 0; i < 1500; i++) { const a = Math.random() * Math.PI * 2, e = Math.random() * 1.4; pts.push(Math.cos(a) * 4000 * Math.cos(e), 4000 * Math.sin(e) + 200, Math.sin(a) * 4000 * Math.cos(e)); } st.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); scene.add(new THREE.Points(st, new THREE.PointsMaterial({ color: 0xffffff, size: 6, fog: false }))); }
   const route = [V3(0, 0, 0), V3(380, 0, -30), V3(460, 0, -20), V3(720, 0, 40), V3(820, 0, 70), V3(1050, 0, 100), V3(1450, 0, 140)];
   const curve = new THREE.CatmullRomCurve3(route);
@@ -834,7 +909,7 @@ function buildMashaer(scene, { night = false } = {}) {
 // الجمرات (محطة تفصيلية بمقياس حقيقي)
 function buildJamarat(scene) {
   if (GL.mashaer) return buildJamaratGLB(scene);
-  skyDome(scene, '#7aaee0', '#f4e4c4');
+  skyDome(scene, '#3f7cc4', '#ecd6b0', 3000, '#93bbe2', { sun: [70, 70, 45] });
   scene.fog = new THREE.Fog(0xf0e0c0, 120, 600);
   lights(scene, { sun: 2, sunPos: [40, 80, 30], size: 70 });
   const g = new THREE.Mesh(new THREE.PlaneGeometry(500, 300), M.std(0xcfc6b5)); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
@@ -858,7 +933,7 @@ function buildJamarat(scene) {
 
 function buildArafat(scene, { dusk = false } = {}) {
   if (GL.mashaer) return buildArafatGLB(scene, { dusk });
-  skyDome(scene, dusk ? '#3a3f73' : '#6aa3dc', dusk ? '#f0a35e' : '#f4e2bd');
+  skyDome(scene, dusk ? '#33407a' : '#3f7cc4', dusk ? '#f0a35e' : '#ecd6b0', 3000, dusk ? '#8d6f8f' : '#93bbe2', { sun: dusk ? [-200, 45, 0] : [105, 90, 60], glow: dusk ? 0xff9a50 : 0xffd9a0 });
   scene.fog = new THREE.Fog(dusk ? 0xd29060 : 0xf0dcb8, 100, 700);
   lights(scene, { sun: dusk ? 1 : 2.2, sunPos: dusk ? [-200, 30, 0] : [40, 120, 30], size: 60 });
   const geo = new THREE.PlaneGeometry(800, 800, 100, 100); geo.rotateX(-Math.PI / 2);
@@ -886,7 +961,7 @@ function buildMuzdalifah(scene) {
   lights(scene, { sun: .5, hemi: .6, sky: 0x5a6a98, ground: 0x1a1410, sunPos: [-30, 60, 20], size: 50 });
   const g = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), M.std(0x6e5c45, { roughness: 1 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
   const st = new THREE.BufferGeometry(), pts = []; for (let i = 0; i < 1200; i++) { const a = Math.random() * Math.PI * 2, e = .05 + Math.random() * 1.4; pts.push(Math.cos(a) * 900 * Math.cos(e), 900 * Math.sin(e), Math.sin(a) * 900 * Math.cos(e)); }
-  st.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); scene.add(new THREE.Points(st, new THREE.PointsMaterial({ color: 0xffffff, size: 2, fog: false })));
+  st.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); scene.add(new THREE.Points(st, new THREE.PointsMaterial({ color: 0xc8d4ff, size: 1.6, sizeAttenuation: false, fog: false })));
   const moon = new THREE.Mesh(new THREE.SphereGeometry(14, 20, 14), new THREE.MeshBasicMaterial({ color: 0xfff6dd, fog: false })); moon.position.set(-300, 260, -500); scene.add(moon);
   for (let i = 0; i < 40; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, 12), M.std(0x888888)); const x = (i % 8) * 40 - 140, z = Math.floor(i / 8) * 40 - 80; l.position.set(x, 6, z); scene.add(l); const b = new THREE.PointLight(0xffd9a0, 120, 45, 2); b.position.set(x, 12, z); if (i % 3 === 0) scene.add(b); const bulb = new THREE.Mesh(new THREE.SphereGeometry(.5), new THREE.MeshBasicMaterial({ color: 0xffe2b0 })); bulb.position.set(x, 12, z); scene.add(bulb); }
   const C = crowd(scene, 1200, { mixed: false });
@@ -898,7 +973,7 @@ function buildMuzdalifah(scene) {
 
 function buildMina(scene) {
   if (GL.mashaer) return buildMinaGLB(scene);
-  skyDome(scene, '#74a9de', '#f3e2c0');
+  skyDome(scene, '#3f7cc4', '#ecd6b0', 3000, '#93bbe2', { sun: [95, 75, 55] });
   scene.fog = new THREE.Fog(0xf0e0c0, 120, 700);
   lights(scene, { sun: 2, sunPos: [40, 90, 30], size: 60 });
   const g = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), M.std(0xcbb894)); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
@@ -936,7 +1011,7 @@ function realStage(scene, key, names) {
   const J = R[key], [cx, cz, ch] = J.center;
   scene.children.filter(o => o.userData.ground).forEach(o => scene.remove(o));
   const g = new THREE.Group(); g.position.set(-cx, -ch - .25, -cz); scene.add(g);
-  for (const n of names) { if (!GL.mashaer_real.scene.getObjectByName(n)) continue; const o = AS.place(GL.mashaer_real, n, 0, 0, 0, 0, 1, { shadows: false }); o.traverse(m => { if (m.isMesh) { m.receiveShadow = true; m.frustumCulled = !/^Terrain/.test(m.name); } }); g.add(o); }
+  for (const n of names) { if (!GL.mashaer_real.scene.getObjectByName(n)) continue; const o = AS.place(GL.mashaer_real, n, 0, 0, 0, 0, 1, { shadows: false }); o.traverse(m => { if (m.isMesh) { if (/^Ground/.test(m.material.name)) FX.gravel(m.material); else if (m.material.name === 'TentFabric') { m.material.color.setScalar(.72); m.castShadow = QP.shadow > 0; } m.receiveShadow = true; m.frustumCulled = !/^Terrain/.test(m.name); } }); g.add(o); }
   const Hg = heightGrid(J.grid);
   const H = (x, z) => Hg(x + cx, z + cz) - ch;
   if (scene.fog) { scene.fog.near = Math.max(scene.fog.near, 260); scene.fog.far = Math.max(scene.fog.far, 2400); }
@@ -947,7 +1022,7 @@ function realStage(scene, key, names) {
 function groundMesh(name, size, repeat, seg = 60, hfn = null) {
   const g = new THREE.PlaneGeometry(size, size, seg, seg); g.rotateX(-Math.PI / 2);
   if (hfn) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, hfn(p.getX(i), p.getZ(i))); g.computeVertexNormals(); }
-  const m = new THREE.Mesh(g, AS.materialOf(GL.mashaer, name, repeat) || M.std(0xd9c39b)); m.receiveShadow = true; m.userData.ground = true; return m;
+  const m = new THREE.Mesh(g, AS.materialOf(GL.mashaer, name, repeat) || M.std(0xd9c39b)); FX.gravel(m.material); m.receiveShadow = true; m.userData.ground = true; return m;
 }
 function minaretsAt(scene, pts, sc = .55, y = 0) {
   if (!GL.haram_env) return;
@@ -957,9 +1032,9 @@ function minaretsAt(scene, pts, sc = .55, y = 0) {
 function signAt(scene, name, x, z, vx, vz, y = 3.2) { const o = AS.place(GL.mashaer, name, x, y, z, 0, 1); faceTo(o, vx, vz); scene.add(o); return o; }
 
 function buildArafatGLB(scene, { dusk = false } = {}) {
-  skyDome(scene, dusk ? '#3a3f73' : '#6aa3dc', dusk ? '#f0a35e' : '#f4e2bd');
+  skyDome(scene, dusk ? '#33407a' : '#3f7cc4', dusk ? '#f0a35e' : '#ecd6b0', 3000, dusk ? '#8d6f8f' : '#93bbe2', { sun: dusk ? [-200, 45, 0] : [105, 90, 60], glow: dusk ? 0xff9a50 : 0xffd9a0 });
   scene.fog = new THREE.Fog(dusk ? 0xd29060 : 0xf0dcb8, 160, 900);
-  lights(scene, { sun: dusk ? 1.1 : 2.4, sunPos: dusk ? [-200, 30, 0] : [60, 140, 40], size: 90 });
+  lights(scene, { sun: dusk ? 1.8 : 2.6, hemi: dusk ? .45 : .28, sunPos: dusk ? [-200, 45, 0] : [105, 90, 60], size: 90, sunColor: dusk ? 0xffa766 : 0xffe6c0 });
   useHDR(scene, 'quarry_01_1k.hdr', dusk ? .3 : .55);
   const H = (x, z) => Math.hypot(x, z) > 330 ? (Math.hypot(x, z) - 330) * .35 : Math.sin(x * .02) * Math.cos(z * .025) * .4;
   scene.add(groundMesh('GroundSand', 900, 120, 70, H));
@@ -991,12 +1066,12 @@ function buildArafatGLB(scene, { dusk = false } = {}) {
 function buildMuzdalifahGLB(scene) {
   skyDome(scene, '#060914', '#151b33');
   scene.fog = new THREE.Fog(0x0b1020, 90, 520);
-  lights(scene, { sun: .35, hemi: .45, sky: 0x5a6a98, ground: 0x1a1410, sunPos: [-30, 60, 20], size: 50 });
+  lights(scene, { sun: 1, sunColor: 0x9fb8ff, hemi: 1.1, sky: 0x5a6a98, ground: 0x2a2018, sunPos: [-30, 60, 20], size: 50 });
   useHDR(scene, 'moonless_golf_1k.hdr', .5);
   scene.add(groundMesh('GroundGravel', 800, 140));
   const rz = realStage(scene, 'muzdalifah', ['TerrainMuzdalifah', 'BldMuzdalifah']), Hz = rz ? rz.H : () => 0;
   const st = new THREE.BufferGeometry(), pts = []; for (let i = 0; i < 1400; i++) { const a = Math.random() * Math.PI * 2, e = .05 + Math.random() * 1.4; pts.push(Math.cos(a) * 900 * Math.cos(e), 900 * Math.sin(e), Math.sin(a) * 900 * Math.cos(e)); }
-  st.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); scene.add(new THREE.Points(st, new THREE.PointsMaterial({ color: 0xffffff, size: 2, fog: false })));
+  st.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); scene.add(new THREE.Points(st, new THREE.PointsMaterial({ color: 0xc8d4ff, size: 1.6, sizeAttenuation: false, fog: false })));
   const moon = new THREE.Mesh(new THREE.SphereGeometry(14, 20, 14), new THREE.MeshBasicMaterial({ color: 0xfff6dd, fog: false })); moon.position.set(-300, 260, -500); scene.add(moon);
   // أبراج الإنارة
   const lt = []; for (let i = 0; i < 30; i++) lt.push([(i % 6) * 55 - 140, Math.floor(i / 6) * 55 - 110]);
@@ -1018,9 +1093,9 @@ function buildMuzdalifahGLB(scene) {
 }
 
 function buildMinaGLB(scene) {
-  skyDome(scene, '#74a9de', '#f3e2c0');
+  skyDome(scene, '#3f7cc4', '#ecd6b0', 3000, '#93bbe2', { sun: [95, 75, 55] });
   scene.fog = new THREE.Fog(0xf0e0c0, 160, 800);
-  lights(scene, { sun: 2.2, sunPos: [60, 120, 40], size: 70 });
+  lights(scene, { sun: 2.5, hemi: .28, sunPos: [95, 75, 55], size: 75, sunColor: 0xffe6c0 });
   useHDR(scene, 'quarry_01_1k.hdr', .5);
   scene.add(groundMesh('GroundSand', 900, 130));
   const rs = realStage(scene, 'mina', ['TerrainMina', 'MinaTents', 'BldMina']);
@@ -1041,9 +1116,9 @@ function buildMinaGLB(scene) {
 }
 
 function buildJamaratGLB(scene) {
-  skyDome(scene, '#7aaee0', '#f4e4c4');
+  skyDome(scene, '#3f7cc4', '#ecd6b0', 3000, '#93bbe2', { sun: [70, 70, 45] });
   scene.fog = new THREE.Fog(0xf0e0c0, 140, 650);
-  lights(scene, { sun: 2.1, sunPos: [40, 90, 30], size: 80 });
+  lights(scene, { sun: 2.5, hemi: .28, sunPos: [70, 70, 45], size: 80, sunColor: 0xffe6c0 });
   useHDR(scene, 'quarry_01_1k.hdr', .6);
   scene.add(groundMesh('GroundSand', 600, 90));
   const rs = realStage(scene, 'jamarat', ['TerrainJamarat']);
@@ -1238,7 +1313,7 @@ export async function mount(view, ctx) {
     let stage = null;
     const place = (p, rot) => { me.root.position.copy(p); me.root.rotation.y = rot; };
     const facing = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
-    const tawafPos = (a, r = 15) => V3(Math.cos(a) * r, 0, -Math.sin(a) * r);
+    const tawafPos = (a, r = 16.8) => V3(Math.cos(a) * r, 0, -Math.sin(a) * r);
     const counter = (n, total, word) => `<span class="badge" style="background:#c9a227;color:#1b1405">${word} ${arNum(n)} / ${arNum(total)}</span>`;
     // الطواف: الكعبة عن اليسار، ويبدأ كل شوط بمحاذاة الحجر الأسود فيتوقف لحظة يستقبله ويشير بيمناه ويكبّر
     // umrah = طواف القدوم/العمرة: اضطباع ورَمَل في الثلاثة الأولى؛ وفي طواف الإفاضة يطوف بثيابه بلا اضطباع ولا رمل
@@ -1258,7 +1333,7 @@ export async function mount(view, ctx) {
           const ish = u < DW && k < .999;
           const walked = ish ? 0 : (u - DW) / (1 - DW);
           const a = a0 + (lap - 1 + walked) * Math.PI * 2;
-          const r = 15 + Math.sin(laps * 3.1) * .8;
+          const r = 16.8 + Math.sin(laps * 3.1) * .6;   // خارج جدار الحِجر (يمتد إلى 15.1 م) فلا يصح الطواف من داخله
           const p = tawafPos(a, r);
           if (ish && !ishOn) {
             mode = 'pose'; ps.set(P.ishara, .3);

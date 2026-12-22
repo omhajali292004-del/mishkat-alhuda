@@ -581,7 +581,7 @@ export function mountExplore(k) {
   function placeTrainee() {
     const s = trainerState();
     if (trainer.kind === 'tawaf') {
-      const a = a0 + s.laps * Math.PI * 2, r = 16 + Math.sin(s.laps * 3.1) * .7, p = tawafPos(a, r);
+      const a = a0 + s.laps * Math.PI * 2, r = 16.8 + Math.sin(s.laps * 3.1) * .6, p = tawafPos(a, r);
       const ish = s.f < .03 && !s.done;
       me.root.position.copy(p); me.root.rotation.y = ish ? facing(p, H.stone) : facing(p, tawafPos(a + .05, r));
       return { ish };
@@ -822,7 +822,7 @@ export function mountExplore(k) {
   function setNight(on) {
     night = on; store.set('xpNight', on);
     city?.setNight(on);
-    if (sky) { sky.material.map = on ? nightSky : daySky; sky.material.needsUpdate = true; }
+    if (sky) { sky.material.map = on ? nightSky : daySky; sky.material.needsUpdate = true; if (sky.userData.fx) sky.userData.fx.uDay.value = on ? 0 : 1; }
     if (on && !stars) { const g = new THREE.BufferGeometry(), pts = []; const r = rng(5); for (let i = 0; i < 1400; i++) { const a = r() * Math.PI * 2, el = .15 + r() * 1.3; pts.push(Math.cos(a) * 2800 * Math.cos(el), 2800 * Math.sin(el), Math.sin(a) * 2800 * Math.cos(el)); } g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false })); eng.scene.add(stars); }
     if (stars) stars.visible = on;
     if (hemi) { hemi.intensity = on ? .7 : day0.h; hemi.color.set(on ? 0x8895c8 : day0.hc); hemi.groundColor.set(on ? 0x403424 : day0.hg); }
