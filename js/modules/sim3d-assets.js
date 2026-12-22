@@ -297,7 +297,7 @@ export class Person {
     }
     const tracks = [new THREE.VectorKeyframeTrack('hips.position', times, hp), ...JOINTS.map(n => new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, times, tr[n]))];
     const a = this.mixer.clipAction(new THREE.AnimationClip('walk_' + style, 1, tracks));
-    a.timeScale = 0;
+    a.timeScale = 1e-6;
     if (style === 'walk') this.walk = a;
     return (this.walks[style] = a);
   }
@@ -326,7 +326,8 @@ export class Person {
     const w = this.walkClip(walkFn, style);
     const t = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
     if (!w.isRunning()) {
-      w.reset(); w.timeScale = 0; w.setEffectiveWeight(1); w.play();
+      w.reset(); w.timeScale = 1e-6;   // ليس صفراً: isRunning() تعيد false عند الصفر فيُعاد المقطع إلى بدايته كل إطار وتتجمّد الساقان
+      w.setEffectiveWeight(1); w.play();
       const from = this.cur || (this.walkCur && this.walkCur !== w && this.walkCur.isRunning() ? this.walkCur : null);
       if (from) from.crossFadeTo(w, this.cur ? 0.25 : 0.35, false);
       this.cur = null;
@@ -335,6 +336,9 @@ export class Person {
     // كل أنماط المشي متزامنة الطور حتى يكون الانتقال بينها سلساً
     for (const k in this.walks) if (this.walks[k].isRunning()) this.walks[k].time = t;
   }
+
+  /** طول الدورة الكاملة (خطوتان) بالمتر — قِيس بأقل انزلاق للقدم أثناء ملامسة الأرض في مقطع المشي. */
+  strideLength() { return (this._stride = MIX?.walk1 ? 1.45 : 1.35); }
 
   update(dt) {
     this.mixer.update(dt);

@@ -19,7 +19,7 @@ export function patch(mat, key, fn) {
   return mat;
 }
 
-const NOISE = /* glsl */`
+export const NOISE = /* glsl */`
 float fxH(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float fxN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(fxH(i),fxH(i+vec2(1,0)),f.x),mix(fxH(i+vec2(0,1)),fxH(i+vec2(1,1)),f.x),f.y); }
 float fxF(vec2 p){ float s=0.,a=.5; for(int i=0;i<4;i++){ s+=a*fxN(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
@@ -91,6 +91,33 @@ export function marbleFloor(mat) {
   });
 }
 
+/** أرض مكة: ساحات مرصوفة حول الحرم، وصخر طبقي على سفوح الجبال، وتفصيل دقيق فوق صورة القمر الصناعي. */
+export function cityGround(mat, { plaza = true } = {}) {
+  mat.roughness = 1; mat.envMapIntensity = .55;
+  return patch(mat, `cityg${plaza}`, (sh) => {
+    sh.vertexShader = `varying vec3 vMW; ${plaza ? 'attribute float aPz; varying float vPz;' : ''}\n` + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n vMW = (modelMatrix * vec4(transformed, 1.)).xyz; ${plaza ? 'vPz = aPz;' : ''}`);
+    sh.fragmentShader = `varying vec3 vMW; ${plaza ? 'varying float vPz;' : ''} float fxPz = 0.;\n${NOISE}\n` + sh.fragmentShader.replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
+      { vec3 gn = normalize(cross(dFdx(vMW), dFdy(vMW))); float up = abs(gn.y), d = length(vViewPosition), nr = 1. - smoothstep(60., 420., d); vec2 p = vMW.xz;
+        float a = fxF(p * .035), b = fxF(p * .21 + a * 4.), c = fxF(p * 1.7);
+        float rk = smoothstep(.95, .80, up + (b - .5) * .10) * smoothstep(2., 14., abs(vMW.y));
+        float st = fxN(vec2(vMW.y * .55 + b * 5., a * 9.));
+        vec3 rock = mix(vec3(.20,.165,.135), vec3(.50,.415,.325), b * .55 + st * .45) * (.78 + .4 * mix(.5, c, nr));
+        float l = dot(diffuseColor.rgb, vec3(.3,.6,.1));
+        vec3 dust = mix(vec3(.33,.28,.22), vec3(.58,.51,.41), clamp(l * 1.3 + (b - .5) * .4, 0., 1.)) * (.86 + .28 * c);
+        diffuseColor.rgb = mix(diffuseColor.rgb, dust, .55 + .35 * nr);
+        diffuseColor.rgb = mix(diffuseColor.rgb, rock, rk);
+        ${plaza ? `fxPz = smoothstep(.48, .54, vPz) * smoothstep(.90, .965, up);
+        vec2 q = p / 1.2, fq = min(fract(q), 1. - fract(q)); float fw = length(fwidth(q));
+        vec3 tile = mix(vec3(.50,.485,.46), vec3(.59,.575,.545), fxH(floor(q))) * (.95 + .08 * fxF(p * .8));
+        tile *= 1. - .28 * (1. - smoothstep(.01, .02 + fw, min(fq.x, fq.y))) * (1. - smoothstep(.2, .9, fw));
+        vec2 g = abs(fract(p / 14.4) - .5) * 14.4; float bd = step(6.6, max(g.x, g.y)); tile = mix(tile, vec3(.42,.415,.40), bd * .75);
+        float dm = 1. - step(1.1, abs(g.x) + abs(g.y)); tile = mix(tile, vec3(.44,.42,.39), dm * .6);
+        diffuseColor.rgb = mix(diffuseColor.rgb, tile, fxPz);` : ''}
+      }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1., .74, fxPz);');
+  });
+}
+
 /** أرض طبيعية: حصى ورمل وتموّج دقيق فوق صورة القمر الصناعي المموّهة عن قرب. */
 export function gravel(mat) {
   mat.roughness = 1;
@@ -106,6 +133,8 @@ export function gravel(mat) {
         float l = dot(diffuseColor.rgb, vec3(.3,.6,.1));
         vec3 sand = mix(vec3(.36,.27,.18), vec3(.60,.48,.34), mid);
         diffuseColor.rgb = mix(diffuseColor.rgb, sand * clamp(.55 + l * 1.7, .6, 1.25), .62 * (1. - smoothstep(60., 320., d)));
+        { vec3 gn = normalize(cross(dFdx(vMW), dFdy(vMW))); float a = fxF(p * .05), b = fxF(p * .3 + a * 4.), rk = smoothstep(.95, .82, abs(gn.y) + (b - .5) * .1), sn = fxN(vec2(vMW.y * .6 + b * 5., a * 9.));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.21,.175,.145), vec3(.52,.44,.345), b * .55 + sn * .45), rk * .92); }
         diffuseColor.rgb *= mix(1., .72 + .56 * fxG + (peb * (fxH(floor(p * 7.)) - .5)) * .5, 1. - smoothstep(40., 260., d));
       }`)
       .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
@@ -187,11 +216,11 @@ export class Post {
       }`, { ...D, uP: { value: new THREE.Matrix4() } }, { NS: this.high ? 16 : 9 });
 
     // انعكاس الأرضية المصقولة: تتبّع شعاع في فضاء الشاشة لمستوى أفقي واحد
-    this.mSSR = quad(/* glsl */`varying vec2 vUv; uniform sampler2D tC; uniform mat4 uVP; uniform vec3 uCam; uniform float uY;\n${DEPTH}
+    this.mSSR = quad(/* glsl */`varying vec2 vUv; uniform sampler2D tC; uniform mat4 uVP; uniform vec3 uCam; uniform float uY; uniform vec3 uReg;\n${DEPTH}
       void main(){
         gl_FragColor = vec4(0.);
         float d0 = texture2D(tD, vUv).x; if (d0 >= .99999) return;
-        vec3 p = (uVI * vec4(vpos(vUv), 1.)).xyz; if (abs(p.y - uY) > .07) return;
+        vec3 p = (uVI * vec4(vpos(vUv), 1.)).xyz; if (abs(p.y - uY) > .07 || (length(p.xz) > uReg.x && abs(p.x - uReg.y) > uReg.z)) return;
         vec3 v = normalize(p - uCam); if (v.y > -.004) return;
         float w = (ign(gl_FragCoord.xy) - .5) * .012;
         vec3 rd = normalize(vec3(v.x + w, -v.y, v.z - w));
@@ -210,7 +239,7 @@ export class Post {
         }
         float fr = .05 + .95 * pow(1. - max(-v.y, 0.), 5.);
         gl_FragColor = vec4(hit.rgb, hit.a * clamp(fr * 1.5 + .06, 0., .72));
-      }`, { ...D, tC: { value: this.main.texture }, uVP: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uY: { value: 0 } }, { NS: this.high ? 44 : 26, GR: this.high ? '1.085' : '1.17' });
+      }`, { ...D, tC: { value: this.main.texture }, uVP: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uY: { value: 0 }, uReg: { value: new THREE.Vector3() } }, { NS: this.high ? 44 : 26, GR: this.high ? '1.085' : '1.17' });
 
     this.mDown = quad(/* glsl */`varying vec2 vUv; uniform sampler2D tC; uniform vec2 uPx; uniform float uFirst;
       vec3 g(vec2 o){ vec3 c = min(texture2D(tC, vUv + o * uPx).rgb, vec3(12.)); if (uFirst > .5) { float l = max(c.r, max(c.g, c.b)); c *= max(l - .95, 0.) / max(l, 1e-3); } return c; }
@@ -266,7 +295,7 @@ export class Post {
     if (this.on.ao) { this.mAO.uniforms.uP.value.copy(camera.projectionMatrix); this.pass(this.mAO, this.aoRT); }
     if (ssr) {
       const u = this.mSSR.uniforms; u.uVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      u.uCam.value.setFromMatrixPosition(camera.matrixWorld); u.uY.value = g.y; this.pass(this.mSSR, this.ssrRT);
+      u.uCam.value.setFromMatrixPosition(camera.matrixWorld); u.uY.value = g.y; u.uReg.value.set(g.r || 1e6, g.mx || 0, g.w || 0); this.pass(this.mSSR, this.ssrRT);
     }
     let src = this.main;
     this.mips.forEach((m, i) => { const u = this.mDown.uniforms; u.tC.value = src.texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i ? 0 : 1; this.pass(this.mDown, m); src = m; });

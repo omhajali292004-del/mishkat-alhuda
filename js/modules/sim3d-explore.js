@@ -7,6 +7,8 @@
 //  المواقع والمسافات تمثيلية تقريبية لغرض التعليم.
 // =====================================================================
 import * as THREE from 'three';
+import * as ARC from './sim3d-arch.js';
+import { cityGround } from './sim3d-fx.js';
 import { CATS, PLACES, GATES, STREETS, SERVICES, UMRAH, TOUR, FLOORS, MASA } from '../data/makkah.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -84,20 +86,38 @@ const sideOf = (x, z, phi) => {   // الجهة الحقيقية من الكعب
   const b = ((Math.atan2(x, -z) - phi) / D + 360) % 360;
   return ['الشمال', 'الشمال الشرقي', 'الشرق', 'الجنوب الشرقي', 'الجنوب', 'الجنوب الغربي', 'الغرب', 'الشمال الغربي'][Math.round(b / 45) % 8];
 };
+// أرقام الأبواب الرئيسية الخمسة كما أعلنتها الهيئة العامة للعناية بشؤون الحرمين (1، 45، 62، 79، 100)؛
+// وأرقام OpenStreetMap للفتح (30) والعمرة (40) قديمة. ما لم يُتحقَّق من رقمه يُعرض باسمه فقط.
+const GATE_INFO = [
+  [/عبد ?العزيز/, 'باب الملك عبدالعزيز', 'King Abdulaziz Gate', 1, true], [/فهد/, 'باب الملك فهد', 'King Fahd Gate', 79, true], [/عبد ?الله/, 'باب الملك عبدالله', 'King Abdullah Gate', 100, true],
+  [/العمرة/, 'باب العمرة', 'Umrah Gate', 62, true], [/الفتح/, 'باب الفتح', 'Al-Fath Gate', 45, true],
+  [/أجياد/, 'باب أجياد', 'Ajyad Gate', 5, false], [/القدس/, 'باب القدس', 'Al-Quds Gate', 55, false], [/المروة/, 'باب المروة', 'Al-Marwah Gate', null, false], [/الصفا/, 'باب الصفا', 'As-Safa Gate', 11, false], [/السلام/, 'باب السلام', 'As-Salam Gate', 19, false],
+];
+// أقصى نقطة شرقية من جدار المسجد عند z
+function eastWall(real, z) { let m = -1e9; for (const part of real.haram) { const o = part.outer; for (let i = 0; i < o.length; i++) { const [x0, z0] = o[i], [x1, z1] = o[(i + 1) % o.length]; if ((z0 - z) * (z1 - z) <= 0 && z0 !== z1) m = Math.max(m, x0 + (x1 - x0) * (z - z0) / (z1 - z0)); } } return m; }
 export function realGates(real) {
   const seen = new Set(), out = [];
-  for (const g of real.gates || []) {
-    const raw = g.name || g.en || '';
+  const extra = real.haram ? [['باب الصفا', 58], ['باب السلام', -70]].map(([name, z]) => ({ name, x: eastWall(real, z), z, dx: 1, dz: 0, approx: true })) : [];
+  for (const g of [...(real.gates || []), ...extra]) {
+    const raw = (g.name || g.en || '').replace(/ی/g, 'ي').replace(/ھ/g, 'ه');
     const m = (g.ref || '').match(AR_NUM_RE) || raw.match(AR_NUM_RE) || (g.en || '').match(AR_NUM_RE);
-    const n = m ? +m[1] : null;
-    const name = raw.replace(/[-–(）)(]*\s*\d+\s*\)?/g, '').replace(/ی/g, 'ي').replace(/ھ/g, 'ه').replace(/\s+/g, ' ').trim() || 'باب';
+    const info = GATE_INFO.find(i => i[0].test(raw)), n = info ? info[3] : m ? +m[1] : null;
+    const name = info ? info[1] : raw.replace(/[-–(）)(]*\s*\d+\s*\)?/g, '').replace(/ی/g, 'ي').replace(/ھ/g, 'ه').replace(/\s+/g, ' ').trim() || 'باب';
     const key = name + n; if (seen.has(key)) continue; seen.add(key);
     const side = sideOf(g.x, g.z, real.phi);
-    out.push({ n: n ?? out.length + 900, num: n, name, side, x: g.x, z: g.z, dx: g.dx, dz: g.dz,
-      text: `من أبواب المسجد الحرام الرئيسية في جهة ${side}${/عبد ?العزيز/.test(name) ? '، ويقابل أبراج البيت وبرج الساعة' : /عبد ?الله/.test(name) ? '، وهو مدخل التوسعة السعودية الثالثة' : /المروة/.test(name) ? '، قرب نهاية المسعى عند المروة' : ''}. الموقع والرقم من بيانات OpenStreetMap.` });
+    out.push({ en: info?.[2] || g.en || '', big: !!info?.[4], approx: !!g.approx, n: n ?? out.length + 900, num: n, name, side, x: g.x, z: g.z, dx: g.dx, dz: g.dz,
+      text: `من أبواب المسجد الحرام الرئيسية في جهة ${side}${g.approx ? ' (موضعه على الجدار تقريبي)' : ''}${/عبد ?العزيز/.test(name) ? '، ويقابل أبراج البيت وبرج الساعة' : /عبد ?الله/.test(name) ? '، وهو مدخل التوسعة السعودية الثالثة' : /المروة/.test(name) ? '، قرب نهاية المسعى عند المروة' : ''}. الموقع والرقم من بيانات OpenStreetMap.` });
   }
   return out.sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
 }
+function heightOf(mesh) {
+  const p = mesh.geometry.attributes.position, tri = (mesh.geometry.index?.count || p.count) / 3, n = Math.round(Math.sqrt(tri / 2)) + 1, v = new THREE.Vector3(); mesh.updateWorldMatrix(true, false);
+  let R = 0; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); R = Math.max(R, Math.abs(v.x)); }
+  const st = 2 * R / (n - 1), a = new Float32Array(n * n); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); a[Math.round((v.z + R) / st) * n + Math.round((v.x + R) / st)] = v.y; }
+  return (x, z) => { const u = Math.max(0, Math.min(n - 1.001, (x + R) / st)), w = Math.max(0, Math.min(n - 1.001, (z + R) / st)), i = Math.floor(u), j = Math.floor(w), f = u - i, g = w - j; return (a[j * n + i] * (1 - f) + a[j * n + i + 1] * f) * (1 - g) + (a[(j + 1) * n + i] * (1 - f) + a[(j + 1) * n + i + 1] * f) * g; };
+}
+const inPoly = (parts, x, z, pad = 6) => parts.some(({ outer: o }) => { let c = false; for (let i = 0, j = o.length - 1; i < o.length; j = i++) { const [a, b] = o[i], [d, e] = o[j]; if (Math.hypot(a - x, b - z) < pad) return true; if ((b > z) !== (e > z) && x < (d - a) * (z - b) / (e - b) + a) c = !c; } return c; });
+function dense(pts, step) { const o = []; for (let i = 0; i + 1 < pts.length; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / step)); for (let k = 0; k < n; k++) o.push([x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n]); } o.push(pts[pts.length - 1]); return o; }
 function buildRealCity(scene, K) {
   const { GL, AS, label, arcadeTex, arNum, real, MASA: MS } = K;
   const out = { real: true, gates: [], towers: [] };
@@ -105,14 +125,24 @@ function buildRealCity(scene, K) {
   scene.userData.far = 14000;
   const city = AS.instance(GL.makkah_city);
   const facades = new Set(), glows = new Set(), grounds = new Set();
+  // تسوية الأرض حول جدار المسجد: دقة الارتفاعات (خلايا واسعة) كانت ترفع تلالاً أمام الأبواب
+  const T0 = city.getObjectByName('TerrainCore'), H0 = heightOf(T0), wallD = (x, z) => { let m = 1e9; for (const { outer: o } of real.haram) for (let i = 0; i < o.length; i++) { const [a, b] = o[i], [c, d] = o[(i + 1) % o.length], l = (c - a) ** 2 + (d - b) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / l)); m = Math.min(m, Math.hypot(x - a - (c - a) * t, z - b - (d - b) * t)); } return m; };
+  const flat = (x, z) => { if (x < -760 || x > 340 || z < -860 || z > 360) return 1; const d = inPoly(real.haram, x, z, 0) ? 0 : wallD(x, z), k = Math.max(0, Math.min(1, (d - 62) / 95)); return k * k * (3 - 2 * k); };
+  const sink = (x, z) => { const k = flat(x, z), h = H0(x, z); return k < 1 && h > 0 ? h * (k - 1) : 0; };
+  if (!T0.geometry.userData.flat) { T0.geometry.userData.flat = true; const p = T0.geometry.attributes.position, pz = new Float32Array(p.count), v = new THREE.Vector3(), inv = T0.matrixWorld.clone().invert(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(T0.matrixWorld); const k = flat(v.x, v.z); pz[i] = 1 - k; if (k < 1 && v.y > -.3) { v.y = v.y * k - .06 * (1 - k); v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z); } } p.needsUpdate = true; T0.geometry.setAttribute('aPz', new THREE.BufferAttribute(pz, 1)); T0.geometry.computeVertexNormals(); }
+  const inAbr = (x, z) => real.abraj && inPoly([{ outer: real.abraj.poly }], x, z, 14);
   city.traverse(o => {
     if (!o.isMesh) return;
+    if (o.name === 'BldRoof' && !o.geometry.attributes.aB) ARC.tagBuildings(o, inAbr, sink);
+    if (o.name === 'HaramRoof' && !o.material.userData.dim) { o.material.userData.dim = 1; o.material.color.multiplyScalar(.66); }
     o.castShadow = false; o.receiveShadow = /^Terrain|HaramFloor/.test(o.name);
     if (GL.haram && o.name === 'HaramFacade') { o.visible = false; return; }   // تحل محلها الواجهة المنحوتة في haram.glb
     const m = o.material;
     if (/^Facade/.test(m.name)) facades.add(m);
     if (/HaramArcade/.test(m.name)) glows.add(m);
-    if (/GroundCity/.test(m.name)) grounds.add(m);
+    if (/GroundCity/.test(m.name)) { grounds.add(m); cityGround(m); }
+    if (/GroundFar/.test(m.name)) cityGround(m, { plaza: false });
+    if (/^Bld(Low|Mid|Tower)$/.test(o.name)) { ARC.tagBuildings(o, inAbr, sink); ARC.facade(m); }
     if (/^Terrain/.test(o.name)) { o.frustumCulled = false; m.roughness = 1; }
   });
   scene.add(city);
@@ -120,50 +150,53 @@ function buildRealCity(scene, K) {
   const band = arcadeTex('#e9e0cd', '#7f705a'); band.repeat.set(9, 1);
   if (!GL.haram) { const inner = new THREE.Mesh(new THREE.CylinderGeometry(76.25, 76.25, 7.6, 128, 1, true), new THREE.MeshStandardMaterial({ map: band, roughness: .8, side: THREE.BackSide }));
   inner.position.y = 19.8; scene.add(inner); }
-  const mLen = MS.SAFA - MS.MARWA + 14, mz = (MS.SAFA + MS.MARWA) / 2 - 3;
+  const mLen = MS.SAFA - MS.MARWA + 40, mz = (MS.SAFA + MS.MARWA) / 2;
   const mt = arcadeTex('#ece4d2', '#857660'); mt.repeat.set(mLen / 22, 1.4);
-  const roofM = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: .5 });
-  const masaUp = new THREE.Mesh(new THREE.BoxGeometry(28, 20.8, mLen), [new THREE.MeshStandardMaterial({ map: mt, roughness: .8 }), new THREE.MeshStandardMaterial({ map: mt, roughness: .8 }), roofM, roofM, roofM, roofM]);
-  masaUp.position.set(MS.MX, 9.2 + 10.4, mz); scene.add(masaUp);
+  const roofM = new THREE.MeshStandardMaterial({ color: 0xaaa59b, roughness: .8 });
+  const masaUp = new THREE.Mesh(new THREE.BoxGeometry(28.4, 20.4, mLen), [new THREE.MeshStandardMaterial({ map: mt, roughness: .8 }), new THREE.MeshStandardMaterial({ map: mt, roughness: .8 }), roofM, roofM, roofM, roofM]);
+  masaUp.position.set(MS.MX, 9.6 + 10.2, mz); scene.add(masaUp);
   // أبراج البيت وبرج الساعة في موضعها الحقيقي جنوب المسجد
-  if (real.abraj) {
-    const ab = real.abraj, [x0, z0, x1, z1] = ab.bounds, cx = ab.x, cz = ab.z;
-    const toK = Math.atan2(-cx, -cz), d = Math.hypot(cx, cz);
-    const sc = Math.min((x1 - x0) / 300, (z1 - z0) / 160) * .95;
-    const by = ab.base || 0;
-    scene.add(AS.place(GL.makkah, 'AbrajAlBait', cx, by, cz, toK, Math.max(.5, Math.min(1.1, sc)), { shadows: false }));
-    // برج الساعة على محور باب الملك عبدالعزيز (يقابله مباشرة)
-    const kg = (real.gates || []).find(g => /عبد ?العزيز/.test(g.name));
-    let tx = cx - cx / d * (z1 - z0) * .2, tz = cz - cz / d * (z1 - z0) * .2;
-    if (kg) { const l = Math.hypot(kg.x, kg.z), r_ = d - (z1 - z0) * .22; tx = kg.x / l * r_; tz = kg.z / l * r_; }
-    scene.add(AS.place(GL.haram_env, 'ClockTower', tx, by, tz, Math.atan2(-tx, -tz), 1.5, { shadows: false }));
-    out.abraj = { x: cx, z: cz };
-  }
+  let ab = null;
+  if (real.abraj) { ab = ARC.abraj(scene, real.abraj); out.abraj = { x: ab.x, z: ab.z }; }
   // الأبواب الرئيسية من بيانات OSM
   const gates = realGates(real);
   for (const g of gates) {
     const rot = Math.atan2(g.dx, g.dz);
-    if (GL.haram) scene.add(AS.place(GL.haram, 'GateGrand', g.x, 0, g.z, rot, 1, { shadows: false }));
-    else scene.add(AS.place(GL.makkah, 'GatePortal', g.x + g.dx * .6, 0, g.z + g.dz * .6, rot, 1, { shadows: false }));
-    const lb = label(g.num ? `باب ${arNum(g.num)}` : g.name, { size: 1.7 }); lb.position.set(g.x + g.dx * 7, GL.haram ? 31 : 25.5, g.z + g.dz * 7); scene.add(lb);
+    const A = ARC.mats(), gg = ARC.grandGate(A, { name: g.name, en: g.en, num: g.num, big: g.big }), k = /عبدالله/.test(g.name) ? 1.35 : 1;
+    gg.position.set(g.x, 0, g.z); gg.rotation.y = rot; gg.scale.setScalar(k); scene.add(gg);
+    const lb = label(g.num ? `${g.name.replace('الملك ', '')} ${arNum(g.num)}` : g.name, { size: 1.9 }); lb.position.set(g.x + g.dx * 9, (g.big ? 36 : 25) * k, g.z + g.dz * 9); scene.add(lb);
     out.gates.push(g);
   }
   // المآذن: من OSM إن وُجدت، وإلا زوج عند كل باب رئيسي ومئذنة عند الصفا وأخرى عند المروة
-  let mins = (real.minarets || []).map(([x, z]) => [x, z, 1]);
-  if (!mins.length) {
-    for (const g of gates) {
-      if (!/عبد ?العزيز|فهد|العمرة|الفتح|عبد ?الله/.test(g.name)) continue;
-      const tx = -g.dz, tz = g.dx, big = /عبد ?الله/.test(g.name) ? 1.4 : 1;
-      for (const s of [-1, 1]) mins.push([g.x + tx * s * 17 - g.dx * 5, g.z + tz * s * 17 - g.dz * 5, big]);
-    }
-    mins.push([MS.MX + 17, MS.SAFA + 6, 1], [MS.MX + 17, MS.MARWA - 8, 1]);
+  const mins = [];
+  for (const g of gates) {
+    if (!g.big) continue;
+    const k = /عبدالله/.test(g.name) ? 1.4 : 1, o = 27.5 * (k > 1 ? 1.35 : 1);
+    for (const s of [-1, 1]) mins.push([g.x - g.dz * s * o + g.dx * 1.5, 0, g.z + g.dx * s * o + g.dz * 1.5, Math.atan2(g.dx, g.dz), k]);
   }
-  mins.forEach(([x, z, k]) => scene.add(AS.place(GL.haram_env, 'Minaret', x, 0, z, 0, k, { shadows: false })));
+  const sg = gates.find(g => /الصفا/.test(g.name)); if (sg) mins.push([sg.x - 1, 0, sg.z + 16, 0, 1]);
+  scene.add(ARC.minarets(ARC.mats(), mins));
+  // ارتفاع الأرض من شبكة التضاريس
+  const T = city.getObjectByName('TerrainCore'), H = heightOf(T);
+  // الشوارع الرئيسية بمسارها الحقيقي، وأعمدة إنارتها
+  const inHaram = (x, z) => Math.hypot((x + 55) / 262, (z + 70) / 322) < 1, inAb = (x, z) => real.abraj && x > -250 && x < -14 && z > 268 && z < 515;
+  const paths = []; for (const st of real.streets || []) { let cur = []; const P = dense(st.pts, 25); for (const [x, z] of P) { if (Math.abs(x) > 1500 || Math.abs(z) > 1500 || inHaram(x, z) || inAb(x, z)) { if (cur.length > 3) paths.push(cur); cur = []; } else cur.push([x, z]); } if (cur.length > 3) paths.push(cur); }
+  const line = ARC.ribbons(scene, paths, H, { w: 17 });
+  const lp = []; line.forEach(([x, y, z, nx, nz], i) => { if (i % 5 === 0 && Math.hypot(x, z) < 1300) lp.push([x + nx * 7.9, y, z + nz * 7.9, Math.atan2(-nz, nx), 1]); });
+  for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2, x = -55 + Math.cos(a) * 248, z = -70 + Math.sin(a) * 300, y = H(x, z); if (Math.abs(y) < 4 && !inPoly(real.haram, x, z) && !gates.some(g => Math.hypot(g.x - x, g.z - z) < 30)) lp.push([x, y, z, a, 1.25]); }
+  const lamps = ARC.lampPosts(scene, lp);
+  // حركة المصلين في الساحات أمام الأبواب
+  if (K.crowd) {
+    const n = K.plazaN || 260, C = K.crowd(scene, n, { mixed: true, walk: true }), big = gates.filter(g => g.big), r = rng(11);
+    const pp = Array.from({ length: n }, (_, i) => { const g = big[i % big.length]; return { g, d: 10 + r() * 70, s: (r() - .5) * 62, v: (r() < .6 ? -1 : 1) * (.9 + r() * .5) }; });
+    out.upd = (dt) => { pp.forEach((p, i) => { p.d += p.v * dt; if (p.d < 9) { p.d = 9; p.v *= -1; } if (p.d > 82) { p.d = 82; p.v *= -1; } const { g } = p, k = Math.min(1, p.d / 40), s = p.s * (.35 + .65 * k), x = g.x + g.dx * p.d - g.dz * s, z = g.z + g.dz * p.d + g.dx * s, w = Math.sign(p.v); C.set(i, x, H(x, z) + .02, z, Math.atan2(-g.dx * w, -g.dz * w)); }); C.commit(); };
+  }
   out.minarets = mins;
   out.setNight = (on) => {
     facades.forEach(m => { m.emissiveIntensity = on ? 1.35 : 0; });
     glows.forEach(m => { m.emissiveIntensity = on ? 1.1 : 0; });
-    grounds.forEach(m => { m.emissive?.setRGB(1, .72, .38); m.emissiveIntensity = on ? .55 : 0; });
+    grounds.forEach(m => { m.emissive?.setRGB(1, .72, .38); m.emissiveIntensity = on ? .35 : 0; });
+    ab?.setNight(on); lamps.glow.emissiveIntensity = on ? 5 : .12;
   };
   out.setNight(false);
   return out;
@@ -555,7 +588,7 @@ export function mountExplore(k) {
   // ---------- المشي: تدريب الطواف والسعي وعدّاد الأشواط والتجوّل ----------
   let walkSub = store.get('xpWalk', 'tawaf');
   const me = makePerson({ ihram: true }); eng.scene.add(me.root); me.root.visible = false;
-  const ps = poser(me); ps.now(P.stand);
+  const ps = poser(me); me.strideLength?.((ph) => walkCycle(me, ph, 'walk')); ps.now(P.stand);
   let phase = 0;
   const a0 = Math.atan2(-H.stone.z, H.stone.x);
   const fracOf = (pt) => { let f = (Math.atan2(-pt.z, pt.x) - a0) / (Math.PI * 2); f -= Math.floor(f); return f; };
@@ -563,6 +596,13 @@ export function mountExplore(k) {
   const tawafPos = (a, r) => V3(Math.cos(a) * r, 0, -Math.sin(a) * r);
   const facing = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
   const LAP = { tawaf: 26, sai: 32 };
+  // مع مشاهدة الشخص: السرعة الحقيقية (م/ث) بدل الزمن المختصر للمخطط؛ ويُبطئ عند الحجر الأسود ليشير بهدوء
+  function paceOf(tr) {
+    const s = trainerState();
+    if (tr.kind === 'tawaf') return s.f < .03 ? LAP.tawaf * .03 / 4.2 : LAP.tawaf * (s.lap <= 3 ? 1.9 : 1.2) / (Math.PI * 2 * 16.8);
+    const go = Math.floor(s.laps) % 2 === 0, z = THREE.MathUtils.lerp(go ? MASA.SAFA : MASA.MARWA, go ? MASA.MARWA : MASA.SAFA, s.f);
+    return LAP.sai * (z < MASA.G1 && z > MASA.G2 ? 2.3 : 1.2) / Math.abs(MASA.SAFA - MASA.MARWA);
+  }
   function newTrainer(kind) { trainer = { kind, t: 0, run: false, speed: store.get('xpSpeed', 1), watch: false, lastLap: 1, hint: '' }; }
   function stopTrainer() { if (!trainer) return; trainer.run = false; if (trainer.watch) setWatch(false); }
   function setWatch(on) {
@@ -581,8 +621,8 @@ export function mountExplore(k) {
   function placeTrainee() {
     const s = trainerState();
     if (trainer.kind === 'tawaf') {
-      const a = a0 + s.laps * Math.PI * 2, r = 16.8 + Math.sin(s.laps * 3.1) * .6, p = tawafPos(a, r);
-      const ish = s.f < .03 && !s.done;
+      const ish = s.f < .03 && !s.done, g = ish ? 0 : (s.f - .03) / .97;   // يقف أثناء الإشارة
+      const a = a0 + (Math.floor(s.laps) + g) * Math.PI * 2, r = 16.8, p = tawafPos(a, r);
       me.root.position.copy(p); me.root.rotation.y = ish ? facing(p, H.stone) : facing(p, tawafPos(a + .05, r));
       return { ish };
     }
@@ -679,15 +719,15 @@ export function mountExplore(k) {
     if (!trainer) return;
     const tr = trainer;
     if (tr.run) {
-      tr.t = Math.min(LAP[tr.kind] * 7, tr.t + dt * tr.speed);
+      tr.t = Math.min(LAP[tr.kind] * 7, tr.t + dt * tr.speed * (tr.watch ? paceOf(tr) : 1));
       if (tr.t >= LAP[tr.kind] * 7) { tr.run = false; toast(tr.kind === 'tawaf' ? '<b>أكملت سبعة أشواط</b> — ركعتا الطواف خلف المقام إن تيسّر' : '<b>أكملت السعي عند المروة</b>'); }
     }
     const s = trainerState();
     if (s.lap !== tr.lastLap && tr.run) { tr.lastLap = s.lap; toast(`<b>بداية الشوط ${arNum(s.lap)}</b>`, 1800); }
     if (tr.watch) {
       const r = placeTrainee();
-      if (tr.run && !(r.ish)) { phase += dt * (tr.kind === 'tawaf' ? (s.lap <= 3 ? 10 : 7) : (r.z < MASA.G1 && r.z > MASA.G2 ? 12 : 7)) * tr.speed; walkCycle(me, phase, tr.kind === 'tawaf' ? (s.lap <= 3 ? 'raml' : 'walk') : (r.z < MASA.G1 && r.z > MASA.G2 ? 'hurry' : 'walk')); me.update?.(dt); }
-      else { if (r.ish && tr.run) ps.set(P.ishara, .25); else ps.set(P.stand, .5); ps.update(dt); }
+      if (tr.run && !(r.ish)) { phase += dt * tr.speed * (tr.kind === 'tawaf' ? (s.lap <= 3 ? 1.9 : 1.2) : (r.z < MASA.G1 && r.z > MASA.G2 ? 2.3 : 1.2)) / (me._stride || 1.35) * Math.PI * 2; walkCycle(me, phase, tr.kind === 'tawaf' ? (s.lap <= 3 ? 'raml' : 'walk') : (r.z < MASA.G1 && r.z > MASA.G2 ? 'hurry' : 'walk')); me.update?.(dt); }
+      else { if (r.ish && tr.run) ps.set(s.f < .021 ? P.ishara : P.stand, 1.1); else ps.set(P.stand, .5); ps.update(dt); }
     }
     if (tab === 'walk') {
       const now = performance.now();
