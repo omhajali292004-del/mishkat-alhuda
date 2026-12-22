@@ -36,7 +36,7 @@ def chunks(t, n=190):
 def trim(w, sr):
     e = np.where(np.abs(w) > .006)[0]; return w[max(0, e[0] - int(.05 * sr)):e[-1] + int(.09 * sr)] if len(e) else w
 if __name__ == '__main__':
-    D = json.load(open(sys.argv[1], encoding='utf-8')); G = {k: sup(k) for k in (12, 16)}; R = asr(); low = []
+    D = json.load(open(sys.argv[1], encoding='utf-8')); G = {k: sup(k) for k in (12, 16)}; FAST = '--fast' in sys.argv; R = None if FAST else asr(); low = []
     TK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'voice_tashkeel.json'); TK = json.load(open(TK, encoding='utf-8')) if os.path.exists(TK) else {}
     for n, (k, t) in enumerate(D.items()):
         f = f'{OUT}/{k}.mp3'
@@ -45,7 +45,7 @@ if __name__ == '__main__':
         for c in chunks(TK.get(k) or spoken(t)):
             best = None
             for st, sp in ((12, .96), (16, .96), (12, .9)):
-                a = G[st](c, 6, sp); w = trim(np.array(a.samples, dtype=np.float32), a.sample_rate); s = sim(bare(c), R(w, a.sample_rate))
+                a = G[st](c, 6, sp); w = trim(np.array(a.samples, dtype=np.float32), a.sample_rate); r = len(bare(c)) / (len(w) / a.sample_rate); s = (1 if 4 < r < 24 else .5) if FAST else sim(bare(c), R(w, a.sample_rate))
                 if best is None or s > best[0]: best = (s, w)
                 if s >= .86: break
             parts += [best[1], np.zeros(int(a.sample_rate * .38), dtype=np.float32)]; sc.append(best[0])
