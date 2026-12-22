@@ -1,0 +1,90 @@
+// =====================================================================
+//  أيقونات الموقع — SVG بخط رفيع موحّد (بلا رموز تعبيرية)
+//  icon('name') → نص SVG يرث اللون من currentColor ويقاس بـ 1em افتراضياً
+// =====================================================================
+const S = (d, fill = false) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+
+export const I = {
+  // ---------- الأقسام ----------
+  home: S('<path d="M4 11 12 4l8 7"/><path d="M6 9.5V20h4.5v-5h3v5H18V9.5"/>'),
+  mushaf: S('<path d="M12 6.5C10 5 7.5 4.5 4 4.5v13c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2v-13c-3.5 0-6 .5-8 2z"/><path d="M12 6.5v13"/>'),
+  khatma: S('<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 9.5h16M8.5 3v4M15.5 3v4"/><path d="m9 14.5 2 2 4-4"/>'),
+  qmap: S('<circle cx="12" cy="12" r="2.6"/><circle cx="5" cy="6" r="1.8"/><circle cx="19" cy="6" r="1.8"/><circle cx="5" cy="18" r="1.8"/><circle cx="19" cy="18" r="1.8"/><path d="m6.5 7.2 3.4 3M17.5 7.2l-3.4 3M6.5 16.8l3.4-3M17.5 16.8l-3.4-3"/>'),
+  test: S('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>'),
+  mutun: S('<path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7"/><path d="M7 4a2 2 0 0 0-2 2v1h4V6a2 2 0 0 0-2-2zM7 20a2 2 0 0 1-2-2v-1h4v1a2 2 0 0 1-2 2z"/><path d="M11 8.5h5M11 12h5M11 15.5h3"/>'),
+  tajweed: S('<path d="M4 12h1.5M7.5 8v8M11 5v14M14.5 8.5v7M18 10.5v3M20.5 12h-.5"/>'),
+  salah: S('<path d="M5 21V10.5a7 7 0 0 1 14 0V21"/><path d="M9 21v-6.5a3 3 0 0 1 6 0V21M3 21h18M12 3.5V2"/>'),
+  hajj: S('<path d="M4 8.5 12 5l8 3.5v9L12 21l-8-3.5z"/><path d="M4 8.5 12 12l8-3.5M12 12v9M4 11.3l8 3.5 8-3.5"/>'),
+  sim3d: S('<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>'),
+  times: S('<circle cx="12" cy="12.5" r="8"/><path d="M12 8v4.5l3 2M9 2.5h6"/>'),
+  qibla: S('<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/><circle cx="12" cy="12" r=".6" fill="currentColor"/>'),
+  azkar: S('<circle cx="12" cy="5" r="1.6"/><circle cx="17" cy="7.2" r="1.6"/><circle cx="19" cy="12" r="1.6"/><circle cx="17" cy="16.8" r="1.6"/><circle cx="7" cy="7.2" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="7" cy="16.8" r="1.6"/><path d="M12 19v2.5M10.5 21.5h3"/>'),
+  tasbih: S('<circle cx="12" cy="12" r="7.5" stroke-dasharray="2.2 2.6"/><circle cx="12" cy="12" r="2.4"/>'),
+  zad: S('<rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="m8 9 1.5 1.5L12 8M8 15l1.5 1.5L12 14M14 9.5h2.5M14 15.5h2.5"/>'),
+  search: S('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
+  hadith: S('<path d="M6 17h3l2-4V7H5v6h3zM14 17h3l2-4V7h-6v6h3z"/>'),
+  fatwa: S('<path d="M4 5.5h16v10H9l-5 4z"/><path d="M10 8.7a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6 1v.4M12 13.7v.1"/>'),
+  zakat: S('<ellipse cx="12" cy="6.5" rx="7" ry="2.5"/><path d="M5 6.5v5c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-5M5 11.5v5c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-5"/>'),
+  mirath: S('<path d="M12 4v16M7 20h10M5 7h14M12 4.5 12 7"/><path d="m5 7-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>'),
+  atlas: S('<path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 18.5 10c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
+  ayyam: S('<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/><path d="M17 3.5v3M15.5 5h3"/>'),
+  // ---------- عام ----------
+  menu: S('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+  focus: S('<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/>'),
+  settings: S('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>'),
+  x: S('<path d="M6 6l12 12M18 6 6 18"/>'),
+  check: S('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  checkCircle: S('<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/>'),
+  circle: S('<circle cx="12" cy="12" r="7.5"/>'),
+  next: S('<path d="m14 6-6 6 6 6"/>'),           // التالي في الواجهة العربية (نحو اليسار)
+  prev: S('<path d="m10 6 6 6-6 6"/>'),           // السابق (نحو اليمين)
+  back: S('<path d="m10 6 6 6-6 6"/>'),
+  caret: S('<path d="m7 10 5 5 5-5"/>'),
+  play: S('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
+  pause: S('<path d="M8.5 5v14M15.5 5v14" stroke-width="3"/>'),
+  stop: S('<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor"/>'),
+  skipPrev: S('<path d="M17 6v12L9 12zM7 6v12" fill="currentColor"/>'),
+  skipNext: S('<path d="M7 6v12l8-6zM17 6v12" fill="currentColor"/>'),
+  download: S('<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>'),
+  external: S('<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>'),
+  refresh: S('<path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.5"/><path d="M20 4v4.5h-4.5"/>'),
+  reset: S('<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/>'),
+  undo: S('<path d="M9 7 5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/>'),
+  repeat: S('<path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/>'),
+  plus: S('<path d="M12 5v14M5 12h14"/>'),
+  minus: S('<path d="M5 12h14"/>'),
+  more: S('<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>'),
+  expand: S('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+  compress: S('<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'),
+  eye: S('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'),
+  mic: S('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+  star: S('<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z" fill="currentColor"/>'),
+  starO: S('<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>'),
+  bookmark: S('<path d="M6.5 3.5h11v17L12 16.5l-5.5 4z"/>'),
+  battle: S('<path d="M4 4l9 9M20 4l-9 9M6.5 15.5 4 18l2 2 2.5-2.5M17.5 15.5 20 18l-2 2-2.5-2.5M4 4h3v3M20 4h-3v3"/>'),
+  locate: S('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
+  music: S('<path d="M9 17.5V5.5l10-2v12"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>'),
+  book: S('<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/>'),
+  scroll: S('<path d="M7 4h11a2 2 0 0 1 2 2v1h-4M7 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7"/><path d="M9 9h6M9 12.5h6M9 16h4"/>'),
+  compass: S('<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),
+  sparkle: S('<path d="M12 3c.6 4 2 5.4 6 6-4 .6-5.4 2-6 6-.6-4-2-5.4-6-6 4-.6 5.4-2 6-6z"/><path d="M18.5 15.5c.3 1.6.9 2.2 2.5 2.5-1.6.3-2.2.9-2.5 2.5-.3-1.6-.9-2.2-2.5-2.5 1.6-.3 2.2-.9 2.5-2.5z"/>'),
+  flame: S('<path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.6 3-5.4 3.6-9.4 2.4 1.6 3.6 3.6 3.6 6 1-.7 1.6-1.8 1.8-3 1.7 1.6 3 3.8 3 6.4 0 3.2-2.4 5.6-6 5.6z"/>'),
+  sunrise: S('<path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 4v4M9.5 6.5 12 4l2.5 2.5M4.2 11.2l1.4 1.4M19.8 11.2l-1.4 1.4"/>'),
+  sun: S('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>'),
+  sunset: S('<path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 4v4M9.5 5.5 12 8l2.5-2.5M4.2 11.2l1.4 1.4M19.8 11.2l-1.4 1.4"/>'),
+  moon: S('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'),
+  swap: S('<path d="M4 9h16M16 5l4 4-4 4M20 15H4M8 11l-4 4 4 4"/>'),
+  share: S('<circle cx="6" cy="12" r="2.5"/><circle cx="17.5" cy="6" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/><path d="m8.3 10.8 7-3.6M8.3 13.2l7 3.6"/>'),
+  trash: S('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  paint: S('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8"/>'),
+  quote: S('<path d="M6 17h3l2-4V7H5v6h3zM14 17h3l2-4V7h-6v6h3z"/>'),
+  heart: S('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'),
+  info: S('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.1"/>'),
+  globe: S('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.2 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.2-3.5-8.5S9.6 5.9 12 3.5z"/>'),
+  lock: S('<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'),
+};
+
+export const icon = (name, cls = '') => {
+  const s = I[name] || I.circle;
+  return cls ? s.replace('class="i"', `class="i ${cls}"`) : s;
+};
