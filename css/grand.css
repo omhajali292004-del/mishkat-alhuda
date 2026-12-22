@@ -247,3 +247,4 @@ h1, h2 { font-weight: 700; text-wrap: balance; }
 .pl-form { display: grid; gap: 14px; } .pl-form label { display: grid; gap: 4px; font-weight: 600; } .pl-form fieldset { border: 0; padding: 0; margin: 0; } .pl-form legend { font-weight: 600; margin-bottom: 6px; } .pl-days { display: flex; flex-wrap: wrap; gap: 6px; } .pl-days .chip.sm { min-height: 40px; }
 .pl-step { display: flex; align-items: center; gap: 8px; } .pl-step span { flex: 1; font-weight: 600; } .pl-step b { min-width: 86px; text-align: center; font: 700 18px/1.4 var(--head-font); } .pl-step .btn { min-width: 44px; min-height: 44px; } .pl-end { margin: 0; color: var(--accent); font-weight: 600; }
 .modal header .icon-btn { color: var(--ink); } .mt-stage-n .i { width: 18px; height: 18px; } .pl-week small { font-size: 10.5px; }
+.q-warn p { margin: 0 0 10px; line-height: 1.8; } .q-acts { display: grid; gap: 8px; margin-top: 14px; } .q-acts .btn { min-height: 48px; justify-content: center; }

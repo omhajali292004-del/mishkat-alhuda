@@ -413,7 +413,7 @@ export function abraj(scene, ab, axis) {
   const ct = clockTex(), cm = new THREE.MeshStandardMaterial({ map: ct, emissive: 0xffffff, emissiveMap: ct, emissiveIntensity: .12, roughness: .4 });
   for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.PlaneGeometry(43, 43), cm); f.applyMatrix4(K(0, 0, 0, i * Math.PI / 2).multiply(M4(0, (y1 + y2) / 2, cw / 2 + .35))); G.add(f); }
   G.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
-  scene.add(G);
+  G.userData.abraj = true; scene.add(G);
   return { group: G, x: cx, z: cz, setNight: (on) => { fm.emissiveIntensity = fp.emissiveIntensity = on ? 1.1 : 0; cm.emissiveIntensity = on ? 1.1 : .12; cm.emissive.set(on ? 0x9dffcf : 0xffffff); } };
 }
 
@@ -493,6 +493,27 @@ export function minaTents(scene, list) {
 }
 /** بناء حجري (شواهد الجمرات). */
 export const masonry = (mat) => patch(mat, 'masonry', (sh) => { SURF_V(sh); sh.fragmentShader = SURF_F + sh.fragmentShader.replace('#include <map_fragment>', /* glsl */`{ vec2 p = fxUV(), b = vec2(p.x / 1.1 + .5 * mod(floor(p.y / .55), 2.), p.y / .55); vec2 f = min(fract(b), 1. - fract(b)) * vec2(1.1, .55); float r = fxH(floor(b)); diffuseColor.rgb = mix(vec3(.40,.37,.33), vec3(.60,.56,.50), r * .7 + .3 * fxF(p * 3.)) * (1. - .45 * (1. - smoothstep(.012, .05, min(f.x, f.y)))); }`); });
+/** ميزاب الكعبة: قناة مذهّبة مكشوفة الأعلى، على حافتيها مسامير، وفي طرفها لسان متدلٍّ («البرقع») ينزل منه الماء.
+ *  يمتد في اتجاه ‎-x من الأصل (وجه الجدار)، وطول البارز نحو 1.95 م. */
+export function mizab(canvasTex) {
+  const G = new THREE.Group(), L = 1.95, w = .36, h = .3, t = .035;
+  const tx = canvasTex(512, 80, (g, W, H) => { g.fillStyle = '#c9982f'; g.fillRect(0, 0, W, H); g.strokeStyle = '#7a5410'; g.lineWidth = 3; g.strokeRect(5, 7, W - 10, H - 14); for (let i = 0; i < 16; i++) { const x = 16 + i * 32; g.beginPath(); g.moveTo(x, H / 2); g.quadraticCurveTo(x + 8, 14, x + 16, H / 2); g.quadraticCurveTo(x + 24, H - 14, x + 32, H / 2); g.moveTo(x, H / 2); g.quadraticCurveTo(x + 8, H - 14, x + 16, H / 2); g.quadraticCurveTo(x + 24, 14, x + 32, H / 2); g.stroke(); g.fillStyle = '#f6da88'; g.beginPath(); g.arc(x + 16, H / 2, 4, 0, 7); g.fill(); } });
+  tx.colorSpace = THREE.SRGBColorSpace;
+  const gold = std(0xe2b04a, { metalness: .92, roughness: .26, envMapIntensity: 1.5, emissive: 0x4a3208, emissiveIntensity: .55 }), band = std(0xffffff, { map: tx, metalness: .8, roughness: .32, envMapIntensity: 1.4, emissive: 0x4a3208, emissiveIntensity: .45 });
+  const add = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; G.add(o); return o; };
+  add(new THREE.BoxGeometry(L, t, w), gold, -L / 2, 0, 0);
+  for (const s of [1, -1]) {
+    add(new THREE.BoxGeometry(L, h, t), gold, -L / 2, h / 2, s * (w / 2 - t / 2)); const p = add(new THREE.PlaneGeometry(L * .97, h * .74), band, -L / 2, h * .46, s * (w / 2 + .003)); if (s < 0) p.rotation.y = Math.PI;
+    add(new THREE.CylinderGeometry(.026, .026, L, 10).rotateZ(Math.PI / 2), gold, -L / 2, h, s * (w / 2 - t / 2));
+    for (let i = 0; i < 9; i++) add(new THREE.ConeGeometry(.02, .1, 8), gold, -.12 - i * (L - .2) / 8, h + .07, s * (w / 2 - t / 2));
+  }
+  // اللسان المتدلي عند الطرف
+  const S = new THREE.Shape(); S.moveTo(-w / 2, .02); S.lineTo(w / 2, .02); S.lineTo(w / 2, -.26); S.quadraticCurveTo(w / 2, -.42, .07, -.46); S.quadraticCurveTo(0, -.6, -.07, -.46); S.quadraticCurveTo(-w / 2, -.42, -w / 2, -.26); S.closePath();
+  const tg = add(new THREE.ExtrudeGeometry(S, { depth: .03, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 2 }).rotateY(-Math.PI / 2), gold, -L + .02, 0, 0); tg.rotation.z = -.1;
+  // إطار التثبيت على الجدار
+  add(new THREE.BoxGeometry(.06, h + .3, w + .3), gold, -.03, h / 2 - .02, 0);
+  return G;
+}
 export const rockFace = (mat) => patch(mat, 'rockface', (sh) => { SURF_V(sh); sh.fragmentShader = SURF_F + sh.fragmentShader.replace('#include <map_fragment>', /* glsl */`{ vec3 q = vWP; float a = fxF(q.xz * .35 + q.y * .2), b = fxF(q.xy * 1.4 + a * 3.), c = fxN(q.zy * 9.); diffuseColor.rgb = mix(vec3(.23,.19,.155), vec3(.55,.47,.38), a * .55 + b * .5) * (.82 + .3 * c); }`); });
 export { Bag, std, M4 as mtx, carved as carve };
 

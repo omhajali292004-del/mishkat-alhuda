@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import * as ARC from './sim3d-arch.js';
 import { cityGround } from './sim3d-fx.js';
 import { crowdFrom } from './sim3d-assets.js';
+import { sites } from './sim3d-sites.js';
 import { CATS, PLACES, GATES, STREETS, SERVICES, UMRAH, TOUR, FLOORS, MASA, WALKS, CINE, QUIZ, FAQ, CHECK, LINKS } from '../data/makkah.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -373,12 +374,18 @@ export function mountExplore(k) {
   const gateById = Object.fromEntries((city?.gates || GATES.map(g => ({ ...g, ...gatePlace(g), num: g.n }))).map(g => [g.n, g]));
   const byId = Object.fromEntries(PLACES.map(p => [p.id, p]));
   const farOf = (p) => real?.far?.[p.id] || p.far;
+  // مواضع مبنية بعيدة (جبل النور، ثور، المعلاة) في مكانها الحقيقي
+  const SITE = real ? sites({ scene: eng.scene, GL, canvasTex, ground: groundY, terrain: city.walkable, H: heightOf(eng.scene.getObjectByName('TerrainOuter')) }, k.low) : null;
+  const isSite = (p) => !!(p && SITE?.has(p.id));
   const pointOf = (p) => {
+    if (p.id === 'maala' && SITE) return V3(610, groundY(610, -700) + 12, -700);
     if (p.far) { const [dx, dz] = dirXZ(farOf(p)[0]); return V3(dx * 1350, 230, dz * 1350); }
     const a = p.at, v = typeof a === 'string' ? (H[a] || EXTRA[a]) : V3(a[0], 0, a[1]);
     return V3(v.x, (p.y ?? 1) + (p.bus ? v.y : 0), v.z);
   };
+  let siteNear = false;
   const viewOf = (p) => {
+    if (isSite(p)) return SITE.open(p.id)[siteNear ? 'cave' : 'wide'];
     const t = pointOf(p);
     if (p.far) { const [dx, dz] = dirXZ(farOf(p)[0]); return { target: t.clone().setY(120), cam: V3(-dx * 260, 190, -dz * 260) }; }
     if (p.bus) { const a = BUS[p.id][3], s = Math.sin(a), c = Math.cos(a); return { target: t.clone().add(V3(s * 5, .5, c * 5)), cam: V3(t.x + s * 38 + c * 15, t.y + 7, t.z + c * 38 - s * 15) }; }
@@ -441,9 +448,20 @@ export function mountExplore(k) {
 
   // ---------- الكاميرا ----------
   let tour = null, trainer = null, xpStop = () => {};
-  const fly = (v, dur = 2.2) => { if (eng.mode !== 'orbit') setMode('orbit'); eng.flyTo(v.cam, v.target, dur); };
+  const fly = (v, dur = 2.2) => { if (eng.mode !== 'orbit') setMode('orbit');
+    // الانتقال بين مكة والجبال البعيدة: قفزة ثم اقتراب، بدل عبور عدة كيلومترات في ثانيتين
+    if (v.cam.distanceTo(eng.camera.position) > 2200) { const b = v.cam.clone().sub(v.target).normalize().multiplyScalar(420); eng.camera.position.copy(v.cam).add(b).setY(v.cam.y + 200); eng.orbit.target.copy(v.target); } eng.flyTo(v.cam, v.target, dur); };
+  const skyM = eng.scene.children.find(o => o.userData.sky);
+  let siteH = null; const atSite = (p) => { siteH = isSite(p) ? SITE.open(p.id).h || groundY : null; };
+  // عند الجبال البعيدة تُخفى المدينة والحشود (إلا التضاريس وأبراج البيت) تخفيفاً على الجهاز
+  let off = null; const thin = (far) => {
+    if (far && !off) { off = []; const hide = (o) => { if (o.visible) { o.visible = false; off.push(o); } };
+      eng.scene.children.forEach(o => { if (o.isLight || o.userData.sky || o.name.startsWith('site-') || o.userData.abraj || o === pins) return; let T = false; o.traverse(m => { if (/^Terrain/.test(m.name)) T = true; }); if (!T) hide(o); else o.traverse(m => { if (m.isMesh && !/^Terrain/.test(m.name)) hide(m); }); }); }
+    if (!far && off) { off.forEach(o => { o.visible = true; }); off = null; }
+  };
+  eng.updaters.add(() => { const c = eng.camera.position; thin(Math.hypot(c.x, c.z) > 2600); if (skyM) { const far = Math.hypot(c.x, c.z) > 1500; skyM.position.set(far ? c.x : 0, 0, far ? c.z : 0); } if (siteH && eng.mode === 'orbit' && !eng.fly) { const y = siteH(c.x, c.z) + 1.3; if (c.y < y) c.y = y; } });
   const clearAt = (p) => { eng.scene.userData.clear = p?.clear ? { x: pointOf(p).x, z: pointOf(p).z, r: p.clear } : null; };
-  const goHome = () => { clearAt(null); pins.visible = true; stopTrainer(); highlight(null); showLabel(null); fly(HOME, 2.4); };
+  const goHome = () => { clearAt(null); SITE?.hide(); atSite(null); pins.visible = true; stopTrainer(); highlight(null); showLabel(null); fly(HOME, 2.4); };
 
   // ---------- الشرح الصوتي ----------
   let speakingEl = null;
@@ -474,7 +492,8 @@ export function mountExplore(k) {
       const p = byId[sel.id], list = placesIn(cat), i = list.indexOf(p);
       h = `<span class="xp-kicker">${p.cats.map(c => esc(CATS.find(x => x.id === c).name)).join(' · ')}</span><h3>${esc(p.name)}</h3><p class="xp-short">${esc(p.short)}</p>${player(p.name + '. ' + p.text)}<p class="xp-text">${esc(p.text)}</p>`;
       if (p.umrah != null) acts += `<button class="btn sm" data-act="umrah" data-i="${p.umrah}">${ICON.guide}<span>الخطوة في جولة العمرة</span></button>`;
-      if (p.hajj) acts += `<button class="btn sm" data-act="hajj">${ICON.route}<span>افتح محاكاة الحج</span></button>`;
+      if (p.hajj) { h += `<p class="xp-text muted">العلامة في المشهد تدل على جهة ${esc(p.name)} من المسجد الحرام.</p>`; acts += `<button class="btn sm primary" data-act="hajj" data-i="${p.step || 0}">${ICON.route}<span>ادخل مشهد ${esc(p.name)}</span></button>`; }
+      if (isSite(p)) acts += `<button class="btn sm primary" data-act="site" data-n="${siteNear ? 0 : 1}">${ICON.eye}<span>${siteNear ? (p.id === 'maala' ? 'المقبرة كاملة' : 'الجبل كاملاً') : (p.id === 'maala' ? 'انزل إلى المقبرة' : 'اقترب من الغار')}</span></button>`;
       if (p.id === 'mataf') acts += `<button class="btn sm" data-act="train" data-t="tawaf">${ICON.walk}<span>تدريب الطواف</span></button>`;
       if (p.id === 'safa' || p.id === 'green') acts += `<button class="btn sm" data-act="train" data-t="sai">${ICON.walk}<span>تدريب السعي</span></button>`;
       if (i >= 0) acts += `<span class="xp-nav"><button class="btn sm icon" data-act="step" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="السابق">${ICON.prev}</button><small>${arNum(i + 1)} من ${arNum(list.length)}</small><button class="btn sm icon" data-act="step" data-d="1" ${i === list.length - 1 ? 'disabled' : ''} aria-label="التالي">${ICON.next}</button></span>`;
@@ -492,13 +511,14 @@ export function mountExplore(k) {
   function select(kind, id, { flyIt = true, scroll = true } = {}) {
     xpStop();
     stopSpeak(); sel = { kind, id };
-    let v, pos, name, size = 1;
+    let v, pos, name, size = 1; siteNear = false;
     clearAt(kind === 'place' ? byId[id] : null);
     if (kind === 'place') { const p = byId[id]; v = viewOf(p); pos = p.far ? null : pointOf(p); name = p.name; size = p.id === 'kaaba' ? 4 : p.id === 'clock' ? 30 : p.id === 'omar' || p.id === 'expansion' ? 25 : p.id === 'qubais' ? 20 : p.id === 'mataf' ? 10 : 1; if (!p.cats.includes(cat)) { cat = p.cats[0]; store.set('xpCat', cat); rebuildPins(); } }
     if (kind === 'gate') { const g = gateById[id]; v = gateView(g); pos = V3(g.x, 1, g.z); name = g.num != null ? `باب ${arNum(g.num)}` : g.name; size = 3; }
     if (kind === 'street') { const s = STREETS_.find(x => x.id === id); v = streetView(s); pos = v.target; name = s.name; size = 8; }
     if (flyIt && v) fly(v);
-    const close = kind === 'place' && byId[id].clear;   // عن قرب: يُعرض المعلم وحده بلا علامات فوقه
+    const P0 = kind === 'place' ? byId[id] : null; if (!isSite(P0)) SITE?.hide(); atSite(P0);
+    const close = kind === 'place' && (byId[id].clear || isSite(byId[id]));   // عن قرب: يُعرض المعلم وحده بلا علامات فوقه
     pins.visible = !close;
     if (close) { highlight(null); showLabel(null); } else { highlight(pos, size); showLabel(name, pos ? pos.clone().setY((pos.y || 1) + 3) : v?.target); }
     if (tab !== 'places') setTab('places', false); else render();
@@ -852,10 +872,11 @@ export function mountExplore(k) {
       case 'qPick': quiz.pick = +d.j; if (quiz.pick === QUIZ[quiz.i][2]) quiz.ok++; render(); break;
       case 'qNext': quiz.i++; quiz.pick = null; render(); break;
       case 'qAgain': quiz = null; render(); break;
-      case 'close': clearAt(null); pins.visible = true; sel = null; highlight(null); showLabel(null); render(); break;
+      case 'close': clearAt(null); atSite(null); pins.visible = true; sel = null; highlight(null); showLabel(null); render(); break;
       case 'step': { const list = placesIn(cat), i = list.findIndex(p => p.id === sel.id) + +d.d; if (list[i]) select('place', list[i].id, { scroll: false }); break; }
       case 'umrah': umrahStep(+d.i); break;
-      case 'hajj': k.openScene('hajj', 0); break;
+      case 'hajj': k.openScene('hajj', +d.i || 0); break;
+      case 'site': siteNear = d.n === '1'; { const p = byId[sel.id]; fly(viewOf(p), 3); atSite(p); render(); host.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break;
       case 'train': walkSub = d.t; store.set('xpWalk', walkSub); setTab('walk'); break;
       case 'see': { const s = UMRAH[+d.i]; if (s.gate) { cat = 'gates'; store.set('xpCat', cat); rebuildPins(); select('gate', s.gate); } else select('place', s.to); break; }
       case 'meetgate': { const m = meet() || { floor: FLOORS[0] }; store.set('xpMeet', { ...m, gate: +d.n, target: null }); rebuildPins(); toast(`حُفظت نقطة اللقاء: <b>${esc(gateTitle(gateById[+d.n]))}</b>`); break; }

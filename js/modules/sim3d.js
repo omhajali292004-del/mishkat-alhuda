@@ -12,7 +12,7 @@
 // =====================================================================
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
-import { $, $$, esc, arNum, store } from '../core/util.js';
+import { $, $$, esc, arNum, store, modal } from '../core/util.js';
 import { t } from '../core/i18n.js';
 import * as N from '../core/narrator.js';
 import * as PL from '../core/player.js';
@@ -31,24 +31,14 @@ let RENDERER = null;
 // ---------- مستويات جودة الرسومات (تلقائي أو يدوي) ----------
 // منخفضة: بلا ظلال حيّة ودقة أقل وحشود أخف — للجوالات الضعيفة
 const QPROF = {
-  low: { dpr: 1, aa: false, shadow: 0, crowd: .35, env: .8 },
+  low: { dpr: 1.5, aa: false, shadow: 0, crowd: .35, env: .8 },
   med: { dpr: 2, aa: true, shadow: 2048, crowd: .8, env: 1 },
   high: { dpr: 2, aa: true, shadow: 4096, crowd: 1.5, env: 1 },
 };
-function detectQuality() {
-  const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
-  let gpu = '';
-  try { const c = document.createElement('canvas').getContext('webgl'); const e = c && c.getExtension('WEBGL_debug_renderer_info'); gpu = e ? String(c.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; } catch { /* */ }
-  const weakGpu = /Mali-[2-7]|Mali-G(31|51|52|57)|Adreno \(TM\) ?[2-5]\d\d|Adreno [2-5]\d\d|PowerVR|SwiftShader|llvmpipe/i.test(gpu);
-  const mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
-  // Safari على iOS لا يفصح عن الذاكرة ويقلّل عدد الأنوية المعلن، فلا يُحكم عليه بهما
-  if (/iPhone|iPad/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)) return 'med';
-  if (weakGpu || mem <= 3 || cores <= 4) return 'low';
-  if (mobile || mem <= 6) return 'med';
-  return 'high';
-}
-const QSET = store.get('simQ', 'auto');
-const QLEVEL = QSET === 'auto' ? detectQuality() : QSET;
+// المنخفضة هي الأصل للجميع. ومن رفعها ثم تعطّلت الصفحة قبل أن تستقر أُعيد إلى المنخفضة تلقائياً
+const QBACK = !!store.get('simTry'); if (QBACK) { store.set('simQ2', 'low'); store.del('simTry'); }
+const QSET = QPROF[store.get('simQ2', 'low')] ? store.get('simQ2', 'low') : 'low';
+const QLEVEL = QSET;
 const QP = QPROF[QLEVEL] || QPROF.med;  // لإضاءة HDRI داخل دوال البناء
 // إضاءة محيطية من صورة HDRI حرة (CC0) — تُطبَّق حين تجهز دون تعطيل المشهد
 function useHDR(scene, file, k = .5) {
@@ -676,7 +666,12 @@ function addKaabaGLB(K) {
     const ms = Array.isArray(o.material) ? o.material : [o.material];
     ms.forEach(m => { if (m.name === 'Kiswah') { m.color.setScalar(.55); m.roughness = .92; m.envMapIntensity = .25; } });
   });
-  K.add(k);
+  // الميزاب المذهّب أعلى جدار الحِجر: يُوضع بحسب حدود الكسوة نفسها
+  k.updateMatrixWorld(true); const b = new THREE.Box3(), q = new THREE.Box3();
+  k.traverse(o => { if (o.isMesh && [].concat(o.material).some(m => /keswa|kiswah/i.test(m.name))) b.union(q.setFromObject(o)); });
+  if (b.isEmpty()) b.setFromObject(k);
+  const mz = ARC.mizab(canvasTex); mz.position.set(b.min.x + .04, b.max.y - .62, (b.min.z + b.max.z) / 2); mz.scale.setScalar(1.15); K.add(k, mz);
+  return mz;
 }
 
 // منحدر لطيف يرقى به الساعي إلى الصفا والمروة
@@ -701,11 +696,11 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   // في المدينة الحقيقية: المشهد مدوّر بزاوية φ ليصطف المسعى على المحور z، فتُدار الكعبة بالقدر نفسه (أركانها نحو الجهات الأصلية)
   const K = new THREE.Group(); K.rotation.y = -Math.PI / 4 - (real ? real.phi : 0); scene.add(K);
   const W = 12, D = 10, H = 13;
-  if (GL.kaaba) addKaabaGLB(K); else buildKaabaProc(K, W, D, H);
+  const mzb = GL.kaaba ? addKaabaGLB(K) : null; if (!mzb) buildKaabaProc(K, W, D, H);
   const world = (local) => K.localToWorld(local.clone());
   K.updateMatrixWorld();
   const P = { stone: world(V3(W / 2 + 1.4, 0, -D / 2 - 1.4)), maqam: world(V3(W / 2 - 3, 0, -D / 2 - 11)), yamani: world(V3(W / 2 + 1, 0, D / 2 + 1)), door: world(V3(W / 2 - 2.4, 0, -D / 2 - 3)),
-    iraqi: world(V3(-W / 2 - 1.4, 0, -D / 2 - 1.4)), shami: world(V3(-W / 2 - 1.4, 0, D / 2 + 1.4)), hijr: world(V3(-W / 2 - 5, 0, 0)), mizab: world(V3(-W / 2 - .6, 0, 0)),
+    iraqi: world(V3(-W / 2 - 1.4, 0, -D / 2 - 1.4)), shami: world(V3(-W / 2 - 1.4, 0, D / 2 + 1.4)), hijr: world(V3(-W / 2 - 5, 0, 0)), mizab: mzb ? world(V3(mzb.position.x - 1.1, 0, mzb.position.z)) : world(V3(-W / 2 - .6, 0, 0)), mizabY: mzb ? mzb.position.y : H,
     multazam: world(V3(W / 2 - 1.1, 0, -D / 2 - 1.3)), kaaba: V3(0, 0, 0),
     hijrW: [world(V3(-W / 2, 0, -D / 2 + 1)), world(V3(-W / 2 - 11, 0, -D / 2 + 1)), world(V3(-W / 2 - 11, 0, D / 2 - 1)), world(V3(-W / 2, 0, D / 2 - 1))] };
   // الأروقة والمآذن والمسعى وزمزم: من مجسمات GLB، وإلا البديل الإجرائي
@@ -1239,7 +1234,7 @@ export async function mount(view, ctx) {
   <div class="tabs sim-tabs" id="simTabs"><button data-s="salah">الصلاة</button><button data-s="umrah">العمرة</button><button data-s="hajj">الحج</button><button data-s="explore" class="new">${ICON.kaaba}<span>استكشف مكة</span></button></div>
   <div class="sim" id="sim">
     <span class="sim-fps" id="simFps">— fps</span>
-    <label class="sim-q" title="جودة الرسومات"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><select id="simQ" aria-label="جودة الرسومات"><option value="auto">جودة تلقائية</option><option value="low">جودة منخفضة</option><option value="med">جودة متوسطة</option><option value="high">جودة عالية</option></select></label>
+    <label class="sim-q" title="جودة الرسومات"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><select id="simQ" aria-label="جودة الرسومات"><option value="low">جودة منخفضة</option><option value="med">جودة متوسطة</option><option value="high">جودة عالية</option></select></label>
     <div class="sim-hint" id="simHint" hidden>اسحب للنظر • W A S D أو الأسهم للتحرك • Shift للإسراع</div>
     <div class="joy" id="joy"><i></i></div>
     <button class="sim-chip" id="camNear" hidden></button>
@@ -1295,8 +1290,18 @@ export async function mount(view, ctx) {
   catch { host.innerHTML = '<div class="empty" style="color:#fff">متصفحك لا يدعم WebGL اللازم للعرض ثلاثي الأبعاد.</div>'; return; }
   eng.onFps = (f) => { const el = $('#simFps'); if (el) el.textContent = `${f} fps`; };
   const qs = $('#simQ'); qs.value = QSET;
-  qs.title = `المستوى الحالي: ${{ low: 'منخفضة', med: 'متوسطة', high: 'عالية' }[QLEVEL]}`;
-  qs.onchange = () => { store.set('simQ', qs.value); location.reload(); };
+  qs.onchange = () => {
+    const v = qs.value; if (v === QSET) return;
+    if (v === 'low') { store.set('simQ2', 'low'); location.reload(); return; }
+    qs.value = QSET;   // لا تتغير إلا بعد التأكيد
+    const name = v === 'high' ? 'العالية' : 'المتوسطة';
+    const m = modal('انتبه قبل رفع الجودة', `<div class="q-warn"><p>الجودة ${name} ثقيلة: قد <b>يعلق المشهد</b> أو تُغلق الصفحة، ويسخن الجوال وتنزل البطارية بسرعة.</p><p>${v === 'high' ? 'ننصح بها للحاسوب القوي فقط.' : 'ننصح بها للأجهزة الحديثة فقط.'} وإن علق، فأعد فتح الصفحة وسترجع إلى المنخفضة وحدها.</p><div class="q-acts"><button class="btn primary" data-q="0">خلّها منخفضة</button><button class="btn" data-q="1">ارفعها على مسؤوليتي</button></div></div>`);
+    m.body.onclick = (e) => { const b = e.target.closest('[data-q]'); if (!b) return; m.close(); if (b.dataset.q === '1') { store.set('simQ2', v); location.reload(); } else if (QSET !== 'low') { store.set('simQ2', 'low'); location.reload(); } };
+  };
+  // علامة تجربة: إن لم تُمحَ بعد نصف دقيقة أو عند الخروج فقد تعطّل العرض
+  const unTry = () => store.del('simTry');
+  if (QLEVEL !== 'low') { store.set('simTry', 1); setTimeout(unTry, 30000); addEventListener('pagehide', unTry); document.addEventListener('visibilitychange', () => { if (document.hidden) unTry(); }); }
+  if (QBACK && !window.__qBack) { window.__qBack = 1; setTimeout(() => toast('رجعنا الجودة إلى المنخفضة لأن المشهد تعطّل في المرة السابقة.'), 1500); }
   RENDERER = eng.renderer;
   // منظور «أنت» (خلف الكتف) أو المنظور البعيد داخل الجولة الموجّهة
   eng.camView = store.get('simCamView', 'near');
@@ -1683,7 +1688,7 @@ export async function mount(view, ctx) {
     const fromXp = !!xp; xp?.destroy(); xp = null;
     $('#simPanel').hidden = name === 'explore';
     if (name === 'explore') {
-      xp = mountExplore({ eng, host, GL, buildHaram, makePerson, poser, walkCycle, P, label, canvasTex, toast, setMode, N, store, esc, arNum, $, $$, openScene, youTag });
+      xp = mountExplore({ low: QLEVEL === 'low', eng, host, GL, buildHaram, makePerson, poser, walkCycle, P, label, canvasTex, toast, setMode, N, store, esc, arNum, $, $$, openScene, youTag });
       return;
     }
     if (name === 'salah') loadSalah(); else if (name === 'umrah') loadUmrah(); else loadHajj();
@@ -1721,5 +1726,5 @@ export async function mount(view, ctx) {
   load(scene0);
   // واجهة للاختبار الآلي
   window.__sim = { eng, go: (i) => go(i), load, setMode, stop: () => { playing = false; }, get xp() { return xp; } };
-  return () => { xp?.destroy(); N.stop(); PL.stop(); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); eng.fp.cleanup(); eng.dispose(); delete window.__sim; };
+  return () => { unTry(); xp?.destroy(); N.stop(); PL.stop(); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); eng.fp.cleanup(); eng.dispose(); delete window.__sim; };
 }

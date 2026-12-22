@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 الراوي المسجّل: يحوّل نصوص الشرح إلى MP3 بصوت ذكوري عربي (Supertonic 3 عبر sherpa-onnx، رخصة النموذج في مستودعه).
+يقرأ النطق المشكول المُراجَع من tools/voice_tashkeel.json (إن وُجد المفتاح) حتى تُضبط الحركات، ويقف على السكون عند الفواصل.
 كل مقطع يُفرَّغ آلياً (Whisper) ويُقارن بنصه، ويُعاد توليده إن قلّ التطابق.
 الاستخدام: python3 tools/build_voice.py texts.json  (خريطة: مفتاح → نص، من keyOf في narrator.js)
 يتطلب مجلد /home/claude/tts وفيه tts.py والنماذج، و ffmpeg.
@@ -25,24 +26,26 @@ def spoken(t):
     t = re.sub(r'[«»"()]', ' ', t); t = re.sub(r'\s*[—–]\s*', '، ', t)
     t = ''.join(c for c in t if not unicodedata.combining(c)); t = re.sub(r'\s+([.،:؛؟!])', r'\1', t); t = re.sub(r'([.،:])[\s.،:]+(?=[.،:])', '', t)
     return re.sub(r'\s+', ' ', t).strip()
+def bare(t): return ''.join(c for c in t if not unicodedata.combining(c))
 def chunks(t, n=190):
     out, cur = [], ''
-    for p in re.split(r'(?<=[.؛؟!])\s+|(?<=،)\s+(?=.{60})', t):
-        if cur and len(cur) + len(p) > n: out.append(cur); cur = p
+    for p in re.split(r'(?<=[.؛؟!])\s+|(?<=،)\s+(?=.{110})', t):
+        if cur and len(bare(cur)) + len(bare(p)) > n: out.append(cur); cur = p
         else: cur = (cur + ' ' + p).strip()
     return out + ([cur] if cur else [])
 def trim(w, sr):
     e = np.where(np.abs(w) > .006)[0]; return w[max(0, e[0] - int(.05 * sr)):e[-1] + int(.09 * sr)] if len(e) else w
 if __name__ == '__main__':
     D = json.load(open(sys.argv[1], encoding='utf-8')); G = {k: sup(k) for k in (12, 16)}; R = asr(); low = []
+    TK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'voice_tashkeel.json'); TK = json.load(open(TK, encoding='utf-8')) if os.path.exists(TK) else {}
     for n, (k, t) in enumerate(D.items()):
         f = f'{OUT}/{k}.mp3'
         if os.path.exists(f): continue
         parts, sc = [], []
-        for c in chunks(spoken(t)):
+        for c in chunks(TK.get(k) or spoken(t)):
             best = None
             for st, sp in ((12, .96), (16, .96), (12, .9)):
-                a = G[st](c, 6, sp); w = trim(np.array(a.samples, dtype=np.float32), a.sample_rate); s = sim(c, R(w, a.sample_rate))
+                a = G[st](c, 6, sp); w = trim(np.array(a.samples, dtype=np.float32), a.sample_rate); s = sim(bare(c), R(w, a.sample_rate))
                 if best is None or s > best[0]: best = (s, w)
                 if s >= .86: break
             parts += [best[1], np.zeros(int(a.sample_rate * .38), dtype=np.float32)]; sc.append(best[0])
