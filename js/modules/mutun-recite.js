@@ -5,22 +5,24 @@
 // =====================================================================
 import { store, $, $$, esc, arNum, toast } from '../core/util.js';
 import { icon } from '../core/icons.js';
+import { creditPlan } from './mutun-plan.js';
 import { SR, createReciter, tick, unlockAudio } from '../core/recite.js';
 
 const LET = /[\u0621-\u064A]/;
-export function mountRecite(box, m, { sec = 0, onExit }) {
+export function mountRecite(box, m, { sec = 0, from: from0 = 0, n: n0 = 0, onExit }) {
   const poem = m.kind === 'poem', ones = poem ? 'أبيات' : 'فقرات';
   const items = []; m.sections.forEach((s, si) => (s.verses || s.paras).forEach(v => items.push({ si, i: items.length + 1, parts: Array.isArray(v) ? v : [v] })));
   const st = Object.assign({ n: poem ? 10 : 3, mode: SR ? 'voice' : 'self', easy: true }, store.get('matnRec', {}));
   if (!SR) st.mode = 'self';
+  if (n0) st.n = n0;
   const first = items.find(x => x.si === sec) || items[0];
-  let from = first.i, rec = null, words = [], state = null, lastSay = 0, hintT = null;
+  let from = from0 || first.i, rec = null, words = [], state = null, lastSay = 0, hintT = null;
 
   box.innerHTML = `<div class="card rc">
     <div class="rc-set">
       <label>الباب<select id="rcSec">${m.sections.map((s, i) => `<option value="${i}" ${i === sec ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select></label>
       <label>من ${poem ? 'البيت' : 'الفقرة'}<input type="number" id="rcFrom" min="1" max="${items.length}" value="${from}" inputmode="numeric"></label>
-      <label>عدد ال${ones}<select id="rcN">${[1, 3, 5, 10, 15, 20, 30].map(x => `<option value="${x}" ${x === st.n ? 'selected' : ''}>${arNum(x)}</option>`).join('')}</select></label>
+      <label>عدد ال${ones}<select id="rcN">${[...new Set([1, 3, 5, 10, 15, 20, 30, st.n])].sort((a, b) => a - b).map(x => `<option value="${x}" ${x === st.n ? 'selected' : ''}>${arNum(x)}</option>`).join('')}</select></label>
     </div>
     <div class="seg rc-mode"><button data-m="voice" ${SR ? '' : 'disabled'}>${icon('mic')}بصوتي</button><button data-m="self">${icon('eye')}تسميع ذاتي</button></div>
     <p class="small muted" id="rcNote"></p>
@@ -74,6 +76,7 @@ export function mountRecite(box, m, { sec = 0, onExit }) {
     else state.bad.forEach(i => byV.set(i, 1));
     const wrong = [...byV].filter(([, e]) => e).map(([i]) => i), total = st.mode === 'voice' ? words.length : byV.size, bad = [...byV.values()].reduce((a, b) => a + b, 0), pct = Math.max(0, Math.round((total - bad) / total * 100));
     const best = store.get('matnBest:' + m.id, {}); best._n = items.length + 1; byV.forEach((e, i) => { if (!e) best[i] = 1; }); store.set('matnBest:' + m.id, best);
+    if (pct >= 80 && creditPlan(m.id, from, Math.min(items.length, from + st.n - 1))) toast('حُسب لك ورد الحفظ اليوم');
     const next = from + st.n;
     $('#rcRes', box).innerHTML = `<div class="rc-res"><div class="rc-pct" style="--p:${pct}"><b>${arNum(pct)}٪</b></div><div><strong>${pct >= 95 ? 'ما شاء الله، حفظ متقن' : pct >= 80 ? 'حفظ جيد، راجع ما احمرّ' : pct >= 50 ? 'يحتاج مراجعة' : 'أعد الحفظ ثم سمّع'}</strong>
       <p>${wrong.length ? `راجع ${poem ? 'الأبيات' : 'الفقرات'}: ${wrong.map(i => `<button class="chip sm" data-go="${i}">${arNum(i)}</button>`).join(' ')}` : 'لا أخطاء في هذا المقطع.'}</p>
