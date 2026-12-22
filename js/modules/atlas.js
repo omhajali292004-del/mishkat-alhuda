@@ -1,285 +1,160 @@
 // =====================================================================
-//  الموسوعة الإسلامية — الخريطة التاريخية التفاعلية
-//  شريط زمني هجري (مع ما يقابله ميلادياً) يحرّك الخريطة: تظهر الدول بامتدادها
-//  التقريبي في كل حقبة، والأعلام الأحياء في تلك السنة، والمعارك والأحداث القريبة.
-//  النقر على دولة أو علَم أو معركة أو حدث يفتح بطاقة تفصيلية.
+//  الموسوعة التاريخية — قصة في ثمانية فصول
+//  الفكرة: لا يحتاج القارئ إلى فهم أي أداة. يختار فصلاً فتُحكى له الأحداث
+//  واحداً بعد الآخر، ومع كل حدث خريطة صغيرة تبيّن مكانه.
+//  الروابط: #atlas ، #atlas-c1 ، #atlas-c1:3 ، #atlas-list:people ، #atlas-map ، #atlas-<معرّف>
 // =====================================================================
 import { local, store, $, $$, esc, arNum, normAr, debounce } from '../core/util.js';
-import { STATES, ITEMS, ERAS, CITIES, MOVES, TIMED, WORKS_Y } from '../data/atlas.js';
+import { STATES, ITEMS } from '../data/atlas.js';
 import { icon } from '../core/icons.js';
-// موضع العنصر في سنة معينة (للأعلام: مكان إقامتهم حينها)
-// اسم مكان الإقامة التقريبي في سنة معينة (أقرب مدينة مرجعية)
-const placeNow = (it, y) => { const [lon, lat] = posAt(it, y); let best = it.place, d0 = 1.2; for (const [n, x, yy] of CITIES) { const d = Math.hypot(x - lon, yy - lat); if (d < d0) { d0 = d; best = n; } } return best; };
-const posAt = (it, y) => { const mv = MOVES[it.id]; if (it.type !== 'person' || !mv) return it.at; let p = it.at; for (const [yr, lon, lat] of mv) if (yr <= y) p = [lon, lat]; return p; };
+import * as N from '../core/narrator.js';
+import { proj, clipRing, ringPath, gYear, hLabel, yearsTxt, catOf } from './atlas-map.js';
 
-const MIN = -53, MAX = 1342;
-const LAT0 = 33, KX = 10 * Math.cos(LAT0 * Math.PI / 180), KY = 10;
-const proj = (lon, lat) => [(lon + 20) * KX, (60 - lat) * KY];
-const gYear = (h) => h > 0 ? Math.floor(621.5774 + 0.970224 * h) : Math.round(622 + h * 0.970224);
-const hLabel = (h) => h > 0 ? `${arNum(h)} هـ` : `${arNum(-h)} ق.هـ`;
-const yearsTxt = (a, b) => `${hLabel(a)} – ${hLabel(b)} (${arNum(gYear(a))}–${arNum(gYear(b))} م)`;
-const CATS = [
-  ['state', 'الدول'], ['sahabi', 'الصحابة'], ['ruler', 'الحكام'], ['commander', 'القادة'], ['scholar', 'العلماء'], ['battle', 'الغزوات والمعارك'], ['event', 'الأحداث'],
+const CH = [
+  { n: 'السيرة النبوية', y: [-53, 11], at: 'مكة والمدينة', sum: 'من مولد النبي ﷺ إلى وفاته: كيف بدأ الإسلام وانتشر في جزيرة العرب.', out: 'توفي النبي ﷺ وقد دخلت جزيرة العرب في الإسلام، واختار المسلمون أبا بكر الصديق خليفة.' },
+  { n: 'الخلفاء الراشدون', y: [11, 40], at: 'المدينة ثم الكوفة', sum: 'أبو بكر وعمر وعثمان وعلي رضي الله عنهم: جُمع القرآن، وفُتحت الشام والعراق ومصر.', out: 'استُشهد علي رضي الله عنه، وتنازل الحسن لمعاوية رضي الله عنهما فاجتمعت الكلمة، وبدأت الدولة الأموية.' },
+  { n: 'الدولة الأموية', y: [41, 132], at: 'دمشق', sum: 'اتسعت الدولة من الأندلس غرباً إلى السند وبلاد ما وراء النهر شرقاً.', out: 'هُزم آخر خلفاء بني أمية في معركة الزاب، وقامت الدولة العباسية، ونجا عبد الرحمن الداخل فأقام دولة في الأندلس.' },
+  { n: 'العباسيون وعصر العلم', y: [132, 430], at: 'بغداد', sum: 'بُنيت بغداد، وعاش الأئمة الأربعة والبخاري ومسلم، وازدهرت العلوم والترجمة.', out: 'ضعفت سلطة الخليفة وظهرت دول كثيرة، ثم دخل السلاجقة بغداد فأعادوا للدولة قوتها.' },
+  { n: 'السلاجقة وصلاح الدين', y: [430, 648], at: 'الشام ومصر والمغرب', sum: 'صدّ السلاجقة الروم، وثبّت المرابطون الأندلس، واستعاد صلاح الدين بيت المقدس.', out: 'انتهت الدولة الأيوبية في مصر وقام المماليك، والمغول يقتربون من الشرق.' },
+  { n: 'المغول والمماليك', y: [648, 850], at: 'القاهرة ودمشق', sum: 'سقطت بغداد بيد المغول، ثم انكسروا في عين جالوت، وعاش النووي وابن تيمية وابن كثير.', out: 'ضعف المماليك شيئاً فشيئاً، وصعد العثمانيون في الأناضول والبلقان.' },
+  { n: 'الدولة العثمانية', y: [850, 1000], at: 'إسطنبول', sum: 'فُتحت القسطنطينية، وسقطت غرناطة، وضمّ العثمانيون الشام ومصر والحجاز.', out: 'بلغت الدولة ذروتها أيام سليمان القانوني، ثم بدأت تتراجع ببطء.' },
+  { n: 'أواخر العثمانيين', y: [1000, 1342], at: 'إسطنبول والحجاز', sum: 'سكة حديد الحجاز، ثم الحرب العالمية الأولى، ثم إلغاء الخلافة.', out: 'أُلغيت الخلافة العثمانية سنة ١٣٤٢ هـ (١٩٢٤ م)، وهنا تقف قصتنا.' },
 ];
-const catOf = (it) => it.type === 'person' ? it.cat : it.type;
-
-// قص مضلع بمستطيل (Sutherland–Hodgman) بالإحداثيات الجغرافية
-function clipRing(flat, [w, s, e, n]) {
-  let pts = []; for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
-  const edges = [[p => p[0] >= w, (a, b) => { const t = (w - a[0]) / (b[0] - a[0]); return [w, a[1] + t * (b[1] - a[1])]; }],
-    [p => p[0] <= e, (a, b) => { const t = (e - a[0]) / (b[0] - a[0]); return [e, a[1] + t * (b[1] - a[1])]; }],
-    [p => p[1] >= s, (a, b) => { const t = (s - a[1]) / (b[1] - a[1]); return [a[0] + t * (b[0] - a[0]), s]; }],
-    [p => p[1] <= n, (a, b) => { const t = (n - a[1]) / (b[1] - a[1]); return [a[0] + t * (b[0] - a[0]), n]; }]];
-  for (const [inside, cut] of edges) {
-    const out = [];
-    for (let i = 0; i < pts.length; i++) {
-      const cur = pts[i], prev = pts[(i + pts.length - 1) % pts.length];
-      const ci = inside(cur), pi = inside(prev);
-      if (ci) { if (!pi) out.push(cut(prev, cur)); out.push(cur); } else if (pi) out.push(cut(prev, cur));
-    }
-    pts = out; if (!pts.length) break;
-  }
-  return pts;
-}
-const ringPath = (pts) => pts.length < 3 ? '' : 'M' + pts.map(([x, y]) => proj(x, y).map(v => v.toFixed(1)).join(',')).join('L') + 'Z';
+const CATN = { sahabi: 'صحابي', ruler: 'حاكم', commander: 'قائد', scholar: 'عالم', battle: 'معركة', event: 'حدث' };
+const inCh = (y) => { for (let i = 0; i < CH.length; i++) if (y <= CH[i].y[1]) return i; return CH.length - 1; };
+const chOf = (it) => it.type === 'person' ? inCh(it.id === 'khadija' ? -3 : Math.min(it.y, Math.round((it.y0 + it.y) / 2) + 14)) : it.id === 'ridda' ? 1 : inCh(it.y);
+const STEPS = CH.map((_, i) => ITEMS.filter(x => x.type !== 'person' && chOf(x) === i).sort((a, b) => a.y - b.y));
+const PEOPLE = CH.map((_, i) => ITEMS.filter(x => x.type === 'person' && chOf(x) === i).sort((a, b) => a.y - b.y));
+const LANDS = CH.map((c) => STATES.filter(s => s.y0 < c.y[1] && s.y1 > c.y[0]));
+const short = (n) => n.replace(/ رضي الله عن(?:هما|ها|ه)| عليه السلام/g, '');
+const span = (c) => `${hLabel(c.y[0])} – ${hLabel(c.y[1])}`;
 
 export async function mount(view, ctx = {}) {
+  const arg = decodeURIComponent(ctx.arg || '');
+  if (arg === 'map' || arg.startsWith('map:')) { const m = await import('./atlas-map.js'); return m.mount(view, { ...ctx, item: arg.slice(4) }); }
   const world = await local('atlas/world.json');
-  const byName = new Map(world.countries.map(c => [c.n, c]));
-  const st = Object.assign({ y: 1, cats: CATS.map(c => c[0]) }, store.get('atlas', {}));
-  const save = () => store.set('atlas', st);
+  if (/^c\d/.test(arg)) { const [c, s] = arg.slice(1).split(':').map(Number); if (CH[c - 1]) return chapter(view, world, c - 1, s || 0); }
+  if (arg.startsWith('list:')) return list(view, arg.slice(5));
+  const it = ITEMS.find(x => x.id === arg); if (it) { if (it.type !== 'person') return chapter(view, world, chOf(it), STEPS[chOf(it)].indexOf(it) + 1); return single(view, world, it); }
+  const stt = STATES.find(x => x.id === arg); if (stt) return land(view, world, stt);
+  return home(view);
+}
 
+// ---------- الخريطة الصغيرة ----------
+const byName = (w) => w._by || (w._by = new Map(w.countries.map(c => [c.n, c])));
+function miniMap(w, { at, y, label, wide = 11, state, dots = [] }) {
+  const st = state || STATES.filter(s => y >= s.y0 && y <= s.y1);
+  const [cx, cy] = proj(...at), W = wide * 8.4, H = W * .56, box = [at[0] - wide * .75, at[1] - wide * .6, at[0] + wide * .75, at[1] + wide * .6];
+  const land = w.countries.map(c => c.r.map(r => ringPath(clipRing(r, box))).join('')).join('');
+  const areas = (Array.isArray(st) ? st : [st]).map(s => {
+    let sn = s.snaps[0]; for (const x of s.snaps) if (x[0] <= y) sn = x;
+    return `<path class="at-state" style="--c:${s.color}" d="${sn[1].map(reg => { const [n, b] = Array.isArray(reg) ? reg : [reg, null], c = byName(w).get(n); return c ? c.r.map(r => ringPath(b ? clipRing(r, [Math.max(b[0], box[0]), Math.max(b[1], box[1]), Math.min(b[2], box[2]), Math.min(b[3], box[3])]) : clipRing(r, box))).join('') : ''; }).join('')}"/>`;
+  }).join('');
+  const u = W / 390, cities = [['مكة', 39.83, 21.42], ['المدينة', 39.61, 24.47], ['القدس', 35.23, 31.78], ['دمشق', 36.29, 33.51], ['بغداد', 44.36, 33.31], ['القاهرة', 31.24, 30.04], ['قرطبة', -4.78, 37.88], ['إسطنبول', 28.98, 41.01]]
+    .filter(([n, a, b]) => Math.hypot(a - at[0], b - at[1]) > wide * .1 && Math.abs(a - at[0]) < wide * .4 && Math.abs(b - at[1]) < wide * .24 && !(n === 'القاهرة' && y < 358));
+  return `<svg class="ah-map" viewBox="${cx - W / 2} ${cy - H / 2} ${W} ${H}" role="img" aria-label="موضع ${esc(label)} على الخريطة"><rect x="${cx - W}" y="${cy - H}" width="${W * 2}" height="${H * 2}" class="at-sea"/><path d="${land}" class="at-land"/>${areas}
+    ${cities.map(([n, a, b]) => { const [x, yy] = proj(a, b); return `<g class="ah-city"><circle cx="${x}" cy="${yy}" r="${2.4 * u}"/><text x="${x}" y="${yy - 7 * u}" style="font-size:${13 * u}px">${n}</text></g>`; }).join('')}
+    ${dots.map(([a, b]) => { const [x, yy] = proj(a, b); return `<circle class="ah-dot" cx="${x}" cy="${yy}" r="${3 * u}"/>`; }).join('')}
+    <g class="ah-pin"><circle class="pulse" cx="${cx}" cy="${cy}" r="${9 * u}"/><path d="M${cx} ${cy}c${-3 * u} ${-7 * u} ${-9 * u} ${-10 * u} ${-9 * u} ${-17 * u}a${9 * u} ${9 * u} 0 0 1 ${18 * u} 0c0 ${7 * u} ${-6 * u} ${10 * u} ${-9 * u} ${17 * u}z"/><circle cx="${cx}" cy="${cy - 17 * u}" r="${3.3 * u}" class="eye"/></g></svg>`;
+}
+
+// ---------- الصفحة الأولى ----------
+function home(view) {
+  const seen = store.get('atlasSeen', {}), last = store.get('atlasLast');
   view.innerHTML = `
-  <div class="page-head"><h1>الموسوعة الإسلامية — الخريطة التاريخية</h1><p>حرّك شريط الزمن لترى امتداد الدول الإسلامية، والصحابة والعلماء والقادة، والغزوات والأحداث، من مولد النبي ﷺ إلى نهاية الخلافة العثمانية.</p></div>
-  <div class="card at-time">
-    <div class="at-year"><b id="atH"></b><span id="atG" class="muted"></span></div>
-    <input type="range" id="atRange" min="${MIN}" max="${MAX}" step="1" aria-label="السنة الهجرية">
-    <div class="row at-ctrl">
-      <button class="btn sm" data-d="-10">−١٠</button><button class="btn sm" data-d="-1">−١</button>
-      <button class="btn sm primary" id="atPlay">${icon('play')}<span>تشغيل الزمن</span></button>
-      <button class="btn sm" data-d="1">+١</button><button class="btn sm" data-d="10">+١٠</button>
-      <label class="row small">السنة <input type="number" id="atYin" min="${MIN}" max="${MAX}" style="width:90px"></label>
-      <span class="spacer"></span>
-      <input type="search" id="atFind" placeholder="ابحث: البخاري، بدر، عمر بن عبد العزيز…" style="width:240px">
-    </div>
-    <div class="chips at-eras">${ERAS.map(([n, a]) => `<button class="chip" data-era="${a}">${esc(n)}</button>`).join('')}</div>
-    <div class="at-find" id="atFindRes" hidden></div>
-  </div>
-  <div class="at">
-    <div class="card at-stage">
-      <svg id="atSvg" role="img" aria-label="خريطة تاريخية"></svg>
-      <div class="qm-zoom"><button class="mb-btn" data-z="1.25" aria-label="تكبير">+</button><button class="mb-btn" data-z="0.8" aria-label="تصغير">${icon('minus')}</button><button class="mb-btn" data-z="0" aria-label="إعادة الضبط">${icon('reset')}</button></div>
-      <div class="chips at-cats" id="atCats">${CATS.map(([k, n]) => `<button class="chip" data-cat="${k}">${esc(n)}</button>`).join('')}</div>
-    </div>
-    <aside class="card at-panel" id="atPanel"></aside>
-  </div>
-  <p class="small muted">الحدود تقريبية لأغراض تعليمية، وتتغير الدول في الحقيقة تدريجياً. الأعداد في المعارك على أشهر الروايات وكثير منها تقديري. الخريطة الأساس من Natural Earth (ملكية عامة).</p>`;
+  <div class="page-head"><h1>الموسوعة التاريخية</h1><p>تاريخ الإسلام في ثمانية فصول قصيرة. ابدأ من الأول، أو افتح ما يهمّك.</p></div>
+  <a class="btn primary ah-start" href="#atlas-c${last ? last.c + 1 : 1}${last?.s ? ':' + last.s : ''}">${icon('play')}<span>${last ? `تابع: ${esc(CH[last.c].n)}` : 'ابدأ القصة من أولها'}</span></a>
+  <label class="mt-search">${icon('search')}<input type="search" id="ahQ" placeholder="ابحث عن شخص أو معركة أو دولة" aria-label="بحث في الموسوعة"></label>
+  <div id="ahRes" class="ah-res" hidden></div>
+  <ol class="ah-ch">${CH.map((c, i) => { const n = STEPS[i].length, d = Math.min(n, seen[i] || 0); return `<li class="${d >= n ? 'done' : ''}"><a href="#atlas-c${i + 1}"><span class="ah-n">${d >= n ? icon('check') : arNum(i + 1)}</span><span class="ah-b"><b>${esc(c.n)}</b><small>${span(c)}</small><span>${esc(c.sum)}</span><i>${n === 1 ? 'حدث واحد' : n === 2 ? 'حدثان' : `${arNum(n)} ${n > 10 ? 'حدثاً' : 'أحداث'}`}${d && d < n ? ` — قرأت ${arNum(d)}` : ''}</i></span></a></li>`; }).join('')}</ol>
+  <h2 class="hg-t">تصفّح مباشرة</h2>
+  <nav class="ah-more"><a href="#atlas-list:people">${icon('star')}<b>الأعلام</b><small>${arNum(ITEMS.filter(i => i.type === 'person').length)} شخصية</small></a><a href="#atlas-list:battles">${icon('battle')}<b>المعارك</b><small>${arNum(ITEMS.filter(i => i.type === 'battle').length)} معركة</small></a><a href="#atlas-list:states">${icon('home')}<b>الدول</b><small>${arNum(STATES.length)} دولة</small></a><a href="#atlas-map">${icon('atlas')}<b>الخريطة الزمنية</b><small>للمتوسّع</small></a></nav>`;
+  $('#ahQ').oninput = debounce(e => {
+    const q = normAr(e.target.value), box = $('#ahRes'); box.hidden = !q; if (!q) return;
+    const hit = [...ITEMS, ...STATES].filter(x => normAr(x.name).includes(q)).slice(0, 12);
+    box.innerHTML = hit.length ? hit.map(row).join('') : '<p class="empty">لا نتيجة. جرّب كلمة أخرى، مثل: بدر، البخاري، الأندلس.</p>';
+  }, 180);
+}
+const kindOf = (x) => x.type === 'person' && /عنها/.test(x.name) ? 'صحابية' : CATN[catOf(x)];
+const row = (x) => `<a class="ah-row" href="#atlas-${x.id}"><b>${esc(short(x.name))}</b><small>${x.type ? `${kindOf(x)} — ${x.type === 'person' ? `ت ${hLabel(x.y)}` : hLabel(x.y)}` : `دولة — ${hLabel(x.y0)}`}</small></a>`;
 
-  const svg = $('#atSvg');
-  const [x0, y0] = proj(-20, 60), [x1, y1] = proj(100, -2);
-  const VB0 = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-  let vb = { ...VB0 };
-  // --z = عدد البكسلات لكل وحدة؛ تُقسم عليه أحجام الخطوط والعلامات فتبقى ثابتة الحجم على الشاشة
-  const updZ = () => {
-    const r = svg.getBoundingClientRect(); if (!r.width) return;
-    svg.style.setProperty('--z', Math.min(r.width / vb.w, r.height / vb.h).toFixed(3));
-    svg.classList.toggle('at-zoomed-out', vb.w > VB0.w * .55); // تُخفى أسماء العلامات عند التصغير وتظهر بالمرور أو التكبير
-    svg.classList.toggle('at-mid', vb.w > VB0.w * .16);       // أسماء الأعلام تظهر عند التكبير الكافي فقط لكثرتها
+// ---------- فصل: حدث بعد حدث ----------
+function chapter(view, world, ci, step) {
+  const c = CH[ci], S = STEPS[ci], total = S.length + 1; // الأخيرة: خاتمة الفصل
+  let i = Math.max(0, Math.min(total, step));   // 0 = مقدمة الفصل
+  view.innerHTML = `<div class="ah-top"><a class="btn sm ghost" href="#atlas">${icon('back')}<span>الفصول</span></a><b>${esc(c.n)}</b><small id="ahC"></small></div><div class="ah-prog" id="ahP">${Array.from({ length: total + 1 }, (_, k) => `<button data-s="${k}" aria-label="${k === 0 ? 'المقدمة' : k === total ? 'الخاتمة' : esc(S[k - 1].name)}"></button>`).join('')}</div>
+    <article class="ah-card" id="ahCard"></article>
+    <div class="ah-nav"><button class="btn" id="ahPrev">${icon('prev')}<span>السابق</span></button><button class="btn primary" id="ahNext"></button></div>`;
+  const cont = [...new Set(LANDS[ci])];
+  function paint(scroll) {
+    N.stop();
+    store.set('atlasLast', { c: ci, s: i }); const seen = store.get('atlasSeen', {}); seen[ci] = Math.max(seen[ci] || 0, Math.min(i, S.length)); store.set('atlasSeen', seen);
+    history.replaceState(null, '', `#atlas-c${ci + 1}${i ? ':' + i : ''}`);
+    $$('#ahP button').forEach((b, k) => { b.className = k < i ? 'past' : k === i ? 'on' : ''; });
+    $('#ahC').textContent = i === 0 ? span(c) : i === total ? 'خاتمة الفصل' : `${arNum(i)} من ${arNum(S.length)}`;
+    const card = $('#ahCard');
+    if (i === 0) card.innerHTML = `<div class="ah-open"><span>الفصل ${['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن'][ci]}</span><h1>${esc(c.n)}</h1><p>${esc(c.sum)}</p></div><div class="ah-facts"><div><small>المدة</small><b>${yearsTxt(...c.y)}</b></div><div><small>مركز الأحداث</small><b>${esc(c.at)}</b></div></div>
+      <h3>في هذا الفصل</h3><ol class="ah-toc">${S.map((x, k) => `<li><button data-s="${k + 1}"><small>${hLabel(x.y)}</small><span>${esc(x.name)}</span></button></li>`).join('')}</ol>`;
+    else if (i === total) card.innerHTML = `<div class="ah-open"><span>كيف انتهى الفصل؟</span><p class="big">${esc(c.out)}</p></div>
+      ${PEOPLE[ci].length ? `<h3>أعلام هذا العصر</h3><div class="ah-res">${PEOPLE[ci].map(row).join('')}</div>` : ''}<h3>دول هذا العصر</h3><div class="ah-res">${cont.map(row).join('')}</div>`;
+    else { const x = S[i - 1]; card.innerHTML = itemHtml(world, x, S.slice(0, i - 1).map(p => p.at)); }
+    const last = i === total, nx = CH[ci + 1];
+    $('#ahPrev').disabled = i === 0;
+    $('#ahNext').innerHTML = `<span>${last ? (nx ? `الفصل التالي: ${esc(nx.n)}` : 'عودة إلى الفصول') : i === 0 ? 'ابدأ' : i === total - 1 ? 'خاتمة الفصل' : 'ماذا حدث بعدها؟'}</span>${icon('next')}`;
+    bindSay(card);
+    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  const go = (k) => { if (k > total) { location.hash = CH[ci + 1] ? `atlas-c${ci + 2}` : 'atlas'; return; } i = Math.max(0, k); paint(true); };
+  $('#ahPrev').onclick = () => go(i - 1); $('#ahNext').onclick = () => go(i + 1);
+  const onClick = (e) => { const b = e.target.closest('[data-s]'); if (b) go(+b.dataset.s); };
+  $('#ahP').onclick = onClick; $('#ahCard').addEventListener('click', onClick);
+  const onKey = (e) => { if (e.target.closest?.('input,select')) return; if (e.key === 'ArrowLeft') go(i + 1); if (e.key === 'ArrowRight' && i) go(i - 1); };
+  document.addEventListener('keydown', onKey);
+  let sx = null; const card = $('#ahCard');
+  card.addEventListener('touchstart', e => { sx = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
+  card.addEventListener('touchend', e => { if (!sx) return; const dx = e.changedTouches[0].clientX - sx[0], dy = e.changedTouches[0].clientY - sx[1]; sx = null; if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) go(dx > 0 ? i + 1 : i - 1); }, { passive: true });
+  paint(false);
+  return () => { N.stop(); document.removeEventListener('keydown', onKey); };
+}
+const sayOf = (x) => `${short(x.name)}. ${x.type === 'person' ? `${x.bio} ${x.death}` : [...x.text, x.result || ''].join(' ')}`;
+const sayBtn = (x) => `<button class="btn sm" data-say="${esc(sayOf(x))}">${icon('play')}<span>استمع</span></button>`;
+function bindSay(root) {
+  $$('[data-say]', root).forEach(b => { b.onclick = () => { const on = b.classList.toggle('on'); b.innerHTML = `${icon(on ? 'stop' : 'play')}<span>${on ? 'إيقاف' : 'استمع'}</span>`; const off = () => { b.classList.remove('on'); b.innerHTML = `${icon('play')}<span>استمع</span>`; }; if (!on) { N.stop(); return; } if (!N.speak(b.dataset.say, { onend: off })) off(); }; });
+}
+function itemHtml(world, x, dots = []) {
+  return `${miniMap(world, { at: x.at, y: x.y, label: x.name, dots })}
+    <div class="ah-in"><div class="ah-when"><b>${hLabel(x.y)}</b><span>${arNum(gYear(x.y))} م</span><span>${esc(x.place)}</span></div><h1>${esc(x.name)}</h1>
+    ${x.text.map(p => `<p>${esc(p)}</p>`).join('')}
+    ${x.sides ? `<div class="ah-vs"><div><b>${esc(x.sides[0])}</b><small>${esc(x.numbers[0])}</small></div><i>ضد</i><div><b>${esc(x.sides[1])}</b><small>${esc(x.numbers[1])}</small></div></div>` : ''}
+    ${x.result ? `<p class="ah-end"><b>النتيجة:</b> ${esc(x.result)}</p>` : ''}
+    <div class="row">${sayBtn(x)}</div></div>`;
+}
+
+// ---------- صفحة علَم أو دولة ----------
+const backBar = (ci) => `<div class="ah-top"><a class="btn sm ghost" href="#atlas">${icon('back')}<span>الفصول</span></a><a class="btn sm ghost" href="#atlas-c${ci + 1}">${esc(CH[ci].n)}</a></div>`;
+function single(view, world, x) {
+  const ci = chOf(x), L = PEOPLE[ci], k = L.indexOf(x), nb = (d) => L[k + d];
+  view.innerHTML = `${backBar(ci)}<article class="ah-card">${miniMap(world, { at: x.at, y: x.y, label: x.place })}<div class="ah-in"><div class="ah-when"><b>${kindOf(x)}</b><span>${yearsTxt(x.y0, x.y)}</span></div><h1>${esc(x.name)}</h1><p>${esc(x.bio)}</p>
+    <h3>أبرز ما عُرف به</h3><ul>${x.works.map(w => `<li>${esc(w)}</li>`).join('')}</ul><h3>وفاته</h3><p>${esc(x.death)}</p><div class="row">${sayBtn(x)}</div></div></article>
+    <div class="ah-nav">${nb(-1) ? `<a class="btn" href="#atlas-${nb(-1).id}">${icon('prev')}<span>${esc(short(nb(-1).name))}</span></a>` : '<span></span>'}${nb(1) ? `<a class="btn" href="#atlas-${nb(1).id}"><span>${esc(short(nb(1).name))}</span>${icon('next')}</a>` : ''}</div>`;
+  bindSay(view); return () => N.stop();
+}
+const CENTER = { nabawi: [41, 24, 26], rashidun: [45, 29, 52], umayyad: [32, 31, 86], abbasid: [40, 31, 66], andalus: [-4, 39, 18], fatimid: [27, 29, 46], seljuk: [50, 35, 46], murabit: [-6, 30, 36], muwahhid: [-2, 33, 36], ayyubi: [37, 29, 34], mamluk: [36, 28, 34], ottoman: [31, 35, 62], safavi: [52, 33, 34], mughal: [77, 25, 36] };
+function land(view, world, s) {
+  const [a, b, wide] = CENTER[s.id] || [40, 30, 50], y = s.snaps.reduce((m, x) => Math.max(m, x[2]?.faint ? m : x[0]), s.snaps[0][0]), mid = s.snaps[Math.floor(s.snaps.length / 2)][0];
+  view.innerHTML = `${backBar(inCh(Math.min(s.y1, s.y0 + 60)))}<article class="ah-card">${miniMap(world, { at: [a, b], y: mid, label: s.name, wide, state: s }).replace(/<g class="ah-pin">[\s\S]*?<\/g>/, '')}<div class="ah-in"><div class="ah-when"><b>دولة</b><span>${yearsTxt(s.y0, s.y1)}</span></div><h1>${esc(s.name)}</h1><p>${esc(s.desc)}</p>
+    <div class="ah-facts"><div><small>المؤسس</small><b>${esc(s.founder)}</b></div><div><small>العاصمة</small><b>${esc(s.capital)}</b></div></div>
+    <h3>أبرز ما أنجزته</h3><ul>${(s.achievements || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul><h3>كيف انتهت؟</h3><p>${esc(s.end)}</p><p class="small muted">الحدود على الخريطة تقريبية للتعليم. <a href="#atlas-map:${s.id}">شاهد امتدادها سنة بسنة</a></p></div></article>`; void y;
+}
+function list(view, kind) {
+  const D = { people: ['الأعلام', 'صحابة وعلماء وقادة وحكام'], battles: ['المعارك', 'من بدر إلى موهاكس'], states: ['الدول', 'بترتيب قيامها'] }[kind] || ['الأعلام', ''];
+  let f = '';
+  view.innerHTML = `<div class="page-head"><h1>${D[0]}</h1><p>${D[1]}. <a href="#atlas">كل الفصول</a></p></div>${kind === 'people' ? '<div class="chips scroll" id="ahF"><button class="chip" data-f="">الكل</button><button class="chip" data-f="sahabi">الصحابة</button><button class="chip" data-f="scholar">العلماء</button><button class="chip" data-f="commander">القادة</button><button class="chip" data-f="ruler">الحكام</button></div>' : ''}<div id="ahL"></div>`;
+  const paint = () => {
+    $$('#ahF .chip').forEach(c => c.classList.toggle('on', c.dataset.f === f));
+    const src = kind === 'states' ? STATES : ITEMS.filter(i => kind === 'battles' ? i.type === 'battle' : i.type === 'person' && (!f || i.cat === f));
+    $('#ahL').innerHTML = kind === 'states' ? `<div class="ah-res">${src.map(row).join('')}</div>` : CH.map((c, i) => { const L = src.filter(x => chOf(x) === i).sort((a, b) => a.y - b.y); return L.length ? `<h2 class="ah-h">${esc(c.n)}</h2><div class="ah-res">${L.map(row).join('')}</div>` : ''; }).join('');
   };
-  const setVB = () => { svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); updZ(); };
-  const ro = new ResizeObserver(updZ); ro.observe(svg);
-  // طبقة الأرض الثابتة
-  const landD = world.countries.map(c => c.r.map(r => ringPath(clipRing(r, [-25, -5, 110, 65]))).join('')).join('');
-  const grid = []; for (let lon = -20; lon <= 100; lon += 10) { const [a, b] = proj(lon, 60), [, d] = proj(lon, -2); grid.push(`M${a},${b}V${d}`); } for (let lat = 0; lat <= 60; lat += 10) { const [a, b] = proj(-20, lat), [c] = proj(100, lat); grid.push(`M${a},${b}H${c}`); }
-  svg.innerHTML = `<defs><filter id="atGlow"><feGaussianBlur stdDeviation="2"/></filter></defs>
-    <rect x="${x0 - 200}" y="${y0 - 200}" width="${x1 - x0 + 400}" height="${y1 - y0 + 400}" class="at-sea"/>
-    <path d="${grid.join('')}" class="at-grid"/>
-    <path d="${landD}" class="at-land"/>
-    <g id="atStates"></g><g id="atCities"></g><g id="atItems"></g>`;
-  setVB();
-
-  // مسار كل لقطة من لقطات الدول (يُحسب مرة)
-  const snapCache = new Map();
-  function snapPath(stt, si) {
-    const key = stt.id + si;
-    if (snapCache.has(key)) return snapCache.get(key);
-    const regions = stt.snaps[si][1];
-    let d = '';
-    for (const reg of regions) {
-      const [name, box] = Array.isArray(reg) ? reg : [reg, null];
-      const c = byName.get(name); if (!c) continue;
-      for (const r of c.r) d += ringPath(box ? clipRing(r, box) : clipRing(r, [-25, -5, 110, 65]));
-    }
-    snapCache.set(key, d); return d;
-  }
-  const activeStates = (y) => STATES.filter(s => y >= s.y0 && y <= s.y1).map(s => {
-    let si = 0; s.snaps.forEach((sn, i) => { if (sn[0] <= y) si = i; });
-    return { s, si, opt: s.snaps[si][2] || {} };
-  });
-  const itemsAt = (y) => ITEMS.filter(it => {
-    if (!st.cats.includes(catOf(it))) return false;
-    if (it.type === 'person') return y >= it.y0 && y <= it.y;
-    return it.y <= y && it.y >= y - 25;
-  });
-
-  let sel = null;
-  function render() {
-    const y = st.y;
-    $('#atH').textContent = hLabel(y);
-    $('#atG').textContent = `يوافق تقريباً سنة ${arNum(gYear(y))} م`;
-    $('#atRange').value = y; $('#atYin').value = y;
-    const sts = st.cats.includes('state') ? activeStates(y) : [];
-    $('#atStates').innerHTML = sts.map(({ s, si, opt }) => `<path d="${snapPath(s, si)}" class="at-state ${opt.faint ? 'faint' : ''} ${sel?.kind === 'state' && sel.id === s.id ? 'sel' : ''}" data-state="${s.id}" style="--c:${s.color}"><title>${esc(s.name)}</title></path>`).join('');
-    // تسميات الدول في مركز تقريبي
-    $('#atCities').innerHTML = CITIES.filter(c => y >= c[3]).map(([n, lon, lat]) => { const [x, yy] = proj(lon, lat); return `<g class="at-city" transform="translate(${x},${yy})"><g class="mk"><circle r="2.6"/><text x="-5" y="-4">${esc(n)}</text></g></g>`; }).join('');
-    const its = itemsAt(y);
-    // توزيع العناصر المتقاربة في الموضع نفسه حلقياً حتى لا تتطابق
-    const seen = new Map();
-    $('#atItems').innerHTML = its.map(it => {
-      const at = posAt(it, y);
-      const k = at.map(v => v.toFixed(1)).join(','), n = seen.get(k) || 0; seen.set(k, n + 1);
-      let [x, yy] = proj(...at); if (n) { const a = n * 2.1; x += Math.cos(a) * (6 + n * 2.5); yy += Math.sin(a) * (6 + n * 2.5); }
-      const age = it.type === 'person' ? 0 : (y - it.y) / 25;
-      const op = it.type === 'person' ? 1 : Math.max(.35, 1 - age * .65);
-      const ic = it.type === 'battle' ? 'B' : it.type === 'event' ? 'E' : '';
-      return `<g class="at-it t-${catOf(it)} ${it.type === 'person' ? 'person' : ''} ${sel?.kind === 'item' && sel.id === it.id ? 'sel' : ''}" data-item="${it.id}" transform="translate(${x.toFixed(1)},${yy.toFixed(1)})" style="opacity:${op.toFixed(2)}" tabindex="0" role="button" aria-label="${esc(it.name)}">
-        <g class="mk"><circle r="${it.type === 'person' ? 6 : 8.5}"/>${ic === 'B' ? '<path class="ic-p" d="M-4 -4 4 4M4 -4 -4 4M-4 -4h2M-4 -4v2M4 -4h-2M4 -4v2"/>' : ic === 'E' ? '<path class="ic-p star" d="M0 -4.6 1.35 -1.4 4.4 -1.4 2 .7 2.9 3.9 0 2 -2.9 3.9 -2 .7 -4.4 -1.4 -1.35 -1.4Z"/>' : ''}<text class="lb" x="-11" y="4">${esc(shortName(it.name))}</text></g><title>${esc(it.name)}</title></g>`;
-    }).join('');
-    if (!sel) panelOverview(y, sts, its);
-  }
-  const shortName = (n) => n.replace(/ رضي الله عن(?:هما|ها|ه)| عليه السلام/g, '').replace(/^الإمام |^الحافظ |^شيخ الإسلام |^السلطان /, '').slice(0, 26);
-
-  // ---------- اللوحة الجانبية ----------
-  const panel = $('#atPanel');
-  // اللوحة لا تعرض قوائم مسبقة: كل العناصر داخل الخريطة، والتفاصيل تظهر هنا عند النقر على عنصر
-  function panelOverview(y, sts, its) {
-    const n = (t) => its.filter(i => i.type === t).length;
-    panel.innerHTML = `<div class="at-hint"><h3>سنة ${hLabel(y)}</h3>
-      <p class="muted">انقر على أي علامة داخل الخريطة — دولة أو علَم أو غزوة أو حدث — لتظهر تفاصيلها هنا.</p>
-      <ul class="at-legend">
-        <li><i class="lg st"></i>الدول القائمة الآن: <b>${arNum(sts.length)}</b></li>
-        <li><i class="lg pe"></i>أعلام أحياء في هذه السنة: <b>${arNum(n('person'))}</b></li>
-        <li><i class="lg ba">${icon('battle')}</i>غزوات ومعارك (حتى هذه السنة): <b>${arNum(n('battle'))}</b></li>
-        <li><i class="lg ev">${icon('star')}</i>أحداث (حتى هذه السنة): <b>${arNum(n('event'))}</b></li>
-      </ul>
-      <p class="small muted">لا يظهر أي حدث أو امتداد أو علَم قبل أن يبلغ الشريط سنته.</p></div>`;
-  }
-  function openState(id) {
-    const s = STATES.find(x => x.id === id); if (!s) return;
-    sel = { kind: 'state', id };
-    const y = st.y, T = TIMED[id] || {};
-    const ended = y >= s.y1;
-    const cap = (T.cap || []).filter(c => c[1] <= y).pop()?.[0] || s.capital;
-    const rulers = (T.rul || []).filter(r => r[1] <= y);
-    const ach = (s.achievements || []).map((a, i) => [a, T.ach?.[i] ?? s.y1]).filter(a => a[1] <= y);
-    panel.innerHTML = `<button class="btn sm ghost" data-back>${icon('back')}<span>عودة</span></button>
-      <h3><i class="sw" style="--c:${s.color}"></i> ${esc(s.name)}</h3>
-      <div class="at-facts"><div><span>${ended ? 'المدة' : 'قامت سنة'}</span><b>${ended ? yearsTxt(s.y0, s.y1) : `${hLabel(s.y0)} (${arNum(gYear(s.y0))} م) — مضى ${arNum(y - s.y0)} سنة`}</b></div>
-        <div><span>${ended ? 'العاصمة' : 'العاصمة الآن'}</span><b>${esc(cap)}</b></div><div><span>المؤسس</span><b>${esc(s.founder)}</b></div></div>
-      ${ended ? `<p>${esc(s.desc)}</p>` : ''}
-      ${rulers.length ? `<h4>${ended ? 'أبرز الحكام' : 'الحكام حتى الآن'}</h4><ul>${rulers.map(([r, f], i) => `<li>${esc(r)} <small class="muted">من ${hLabel(f)}${i === rulers.length - 1 && !ended ? ' — الحاكم الآن' : ''}</small></li>`).join('')}</ul>` : ''}
-      ${ach.length ? `<h4>${ended ? 'أبرز الإنجازات' : 'إنجازات حتى هذه السنة'}</h4><ul>${ach.map(([a, yy]) => `<li>${esc(a.replace(/\s*[٠-٩]+\s*[–-]\s*[٠-٩]+\s*هـ|\s*[٠-٩]+\s*هـ/g, ''))} <small class="muted">(${hLabel(yy)})</small></li>`).join('')}</ul>` : ''}
-      ${ended ? `<h4>النهاية</h4><p>${esc(s.end)}</p>` : '<p class="small muted">تظهر بقية تاريخها كلما تقدّم الشريط الزمني.</p>'}
-      <div class="row"><button class="btn sm" data-goto="${s.y0}">انتقل إلى سنة قيامها</button></div>`;
-    render(); revealPanel();
-  }
-  // على الجوال تكون اللوحة تحت الخريطة: ننتقل إليها عند فتح تفاصيل
-  const revealPanel = () => { if (matchMedia('(max-width: 1000px)').matches) panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  function openItem(id, jump = false) {
-    const it = ITEMS.find(x => x.id === id); if (!it) return;
-    if (jump) { st.y = it.type === 'person' ? (st.y >= it.y0 && st.y <= it.y ? st.y : it.y) : it.y; if (!st.cats.includes(catOf(it))) st.cats.push(catOf(it)); save(); syncCats(); }
-    sel = { kind: 'item', id };
-    let body = '';
-    if (it.type === 'person') {
-      const y = st.y, dead = y >= it.y, wy = WORKS_Y[it.id] || [];
-      const works = it.works.map((w, i) => [w, wy[i] ?? it.y]).filter(([, yy]) => dead || yy <= y);
-      const age = y - it.y0 - (it.y0 < 0 && y > 0 ? 1 : 0); // لا توجد سنة صفر بين ق.هـ وهـ
-      body = `<div class="at-facts"><div><span>${dead ? 'الحياة' : 'العمر في هذه السنة'}</span><b>${dead ? yearsTxt(it.y0, it.y) : `نحو ${arNum(Math.max(0, age))} سنة قمرية (وُلد ${hLabel(it.y0)})`}</b></div><div><span>${dead ? 'الموطن' : 'يقيم الآن'}</span><b>${esc(dead ? it.place : placeNow(it, y))}</b></div></div>
-        <h4>نبذة</h4><p>${esc(it.bio)}</p>
-        <h4>${dead ? 'أبرز الأعمال والإنجازات' : 'ما أنجزه حتى هذه السنة'}</h4>${works.length ? `<ul>${works.map(([w, yy]) => `<li>${esc(w)} <small class="muted">(${hLabel(yy)})</small></li>`).join('')}</ul>` : '<p class="muted small">لم تبدأ إنجازاته المشهورة بعد في هذه السنة.</p>'}
-        ${dead ? `<h4>الوفاة</h4><p>${esc(it.death)}</p>` : '<p class="small muted">تظهر بقية سيرته كلما تقدّم الشريط الزمني.</p>'}`;
-    } else if (it.type === 'battle') {
-      body = `<div class="at-facts"><div><span>التاريخ</span><b>${esc(it.date)}</b></div><div><span>المكان</span><b>${esc(it.place)}</b></div></div>
-        <div class="at-vs"><div><span class="muted small">الطرف الأول</span><b>${esc(it.sides[0])}</b><span class="num">${esc(it.numbers[0])}</span></div><div class="mid">${icon('battle')}</div><div><span class="muted small">الطرف الثاني</span><b>${esc(it.sides[1])}</b><span class="num">${esc(it.numbers[1])}</span></div></div>
-        <h4>سير المعركة</h4>${it.text.map(p => `<p>${esc(p)}</p>`).join('')}
-        <h4>النتيجة</h4><p>${esc(it.result)}</p>`;
-    } else {
-      body = `<div class="at-facts"><div><span>التاريخ</span><b>${esc(it.date)}</b></div><div><span>المكان</span><b>${esc(it.place)}</b></div></div>
-        ${it.text.map(p => `<p>${esc(p)}</p>`).join('')}`;
-    }
-    const label = { sahabi: 'صحابي', ruler: 'حاكم', commander: 'قائد', scholar: 'عالم', battle: 'غزوة / معركة', event: 'حدث' }[catOf(it)];
-    panel.innerHTML = `<button class="btn sm ghost" data-back>${icon('back')}<span>عودة</span></button><div class="badge">${label}</div><h3>${esc(it.name)}</h3>${body}`;
-    panel.scrollTop = 0;
-    render(); revealPanel();
-    // تركيز الخريطة على العنصر
-    const [x, y] = proj(...posAt(it, st.y));
-    const tw = Math.min(vb.w, VB0.w / 3); vb = { x: x - tw / 2, y: y - tw * VB0.h / VB0.w / 2, w: tw, h: tw * VB0.h / VB0.w }; setVB();
-  }
-
-  // ---------- التفاعل ----------
-  const setYear = (y) => { y = Math.round(Math.max(MIN, Math.min(MAX, y))); if (y === 0) y = st.y < 0 ? 1 : -1; st.y = y; save(); sel = null; render(); };
-  $('#atRange').addEventListener('input', (e) => setYear(+e.target.value));
-  $('#atYin').addEventListener('change', (e) => setYear(+e.target.value));
-  $$('[data-d]').forEach(b => b.onclick = () => setYear(st.y + +b.dataset.d));
-  $$('[data-era]').forEach(b => b.onclick = () => setYear(+b.dataset.era));
-  let timer = null;
-  $('#atPlay').onclick = (e) => {
-    if (timer) { clearInterval(timer); timer = null; e.currentTarget.innerHTML = `${icon('play')}<span>تشغيل الزمن</span>`; return; }
-    e.currentTarget.innerHTML = `${icon('pause')}<span>إيقاف</span>`;
-    timer = setInterval(() => { if (st.y >= MAX) { clearInterval(timer); timer = null; $('#atPlay').innerHTML = `${icon('play')}<span>تشغيل الزمن</span>`; return; } setYear(st.y + (st.y < 40 ? 1 : 3)); }, 220);
-  };
-  const syncCats = () => $$('#atCats [data-cat]').forEach(b => b.classList.toggle('on', st.cats.includes(b.dataset.cat)));
-  $('#atCats').onclick = (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; const k = b.dataset.cat; st.cats = st.cats.includes(k) ? st.cats.filter(x => x !== k) : [...st.cats, k]; save(); syncCats(); render(); };
-  svg.addEventListener('click', (e) => {
-    if (moved) return;
-    const it = e.target.closest('[data-item]'); if (it) return openItem(it.dataset.item);
-    const sp = e.target.closest('[data-state]'); if (sp) return openState(sp.dataset.state);
-  });
-  svg.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const it = e.target.closest('[data-item]'); if (it) openItem(it.dataset.item); } });
-  panel.addEventListener('click', (e) => {
-    const o = e.target.closest('[data-open]'); if (o) return openItem(o.dataset.open);
-    const s = e.target.closest('[data-open-state]'); if (s) return openState(s.dataset.openState);
-    const g = e.target.closest('[data-goto]'); if (g) { const id = sel?.id; st.y = +g.dataset.goto; save(); render(); if (id) openState(id); return; }
-    if (e.target.closest('[data-back]')) { sel = null; render(); }
-  });
-  // البحث في الموسوعة
-  const findBox = $('#atFindRes');
-  $('#atFind').addEventListener('input', debounce((e) => {
-    const q = normAr(e.target.value);
-    if (!q) { findBox.hidden = true; return; }
-    const res = [...STATES.map(s => ({ k: 'state', id: s.id, name: s.name, y: s.y0 })), ...ITEMS.map(i => ({ k: 'item', id: i.id, name: i.name, y: i.y }))]
-      .filter(r => normAr(r.name).includes(q)).slice(0, 12);
-    findBox.hidden = false;
-    findBox.innerHTML = res.length ? res.map(r => `<button class="chip" data-fk="${r.k}" data-fid="${r.id}">${esc(r.name)} <small>${hLabel(r.y)}</small></button>`).join('') : '<span class="muted small">لا نتائج</span>';
-  }, 200));
-  findBox.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-fid]'); if (!b) return;
-    if (b.dataset.fk === 'state') { const s = STATES.find(x => x.id === b.dataset.fid); st.y = Math.max(...s.snaps.map(x => x[0])); save(); openState(s.id); }
-    else openItem(b.dataset.fid, true);
-    findBox.hidden = true;
-  });
-  // تكبير وتحريك
-  let drag = null, moved = false;
-  const zoom = (f, px = vb.x + vb.w / 2, py = vb.y + vb.h / 2) => {
-    if (!f) { vb = { ...VB0 }; return setVB(); }
-    const nw = Math.min(VB0.w * 1.4, Math.max(VB0.w * .12, vb.w / f)), k = nw / vb.w;
-    vb = { x: px - (px - vb.x) * k, y: py - (py - vb.y) * k, w: nw, h: vb.h * k }; setVB();
-  };
-  $$('.at-stage [data-z]').forEach(b => b.onclick = () => zoom(+b.dataset.z));
-  const toSvg = (e) => { const r = svg.getBoundingClientRect(); return { x: vb.x + (e.clientX - r.left) / r.width * vb.w, y: vb.y + (e.clientY - r.top) / r.height * vb.h }; };
-  svg.addEventListener('wheel', (e) => { e.preventDefault(); const p = toSvg(e); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, { passive: false });
-  svg.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, vx: vb.x, vy: vb.y }; moved = false; });
-  svg.addEventListener('pointermove', (e) => {
-    if (!drag) return; const r = svg.getBoundingClientRect();
-    if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 6) { moved = true; svg.setPointerCapture(e.pointerId); }
-    if (moved) { vb.x = drag.vx - (e.clientX - drag.x) / r.width * vb.w; vb.y = drag.vy - (e.clientY - drag.y) / r.height * vb.h; setVB(); }
-  });
-  const end = () => { drag = null; setTimeout(() => { moved = false; }, 0); };
-  svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
-  // تكبير أولي على المنطقة المناسبة للسنة الأولى (الجزيرة العربية) لوضوح البداية
-  if (st.y < 15) zoom(2.2, ...proj(41, 26));
-  syncCats(); render();
-  // فتح عنصر من رابط (#atlas-badr) — مثلاً من «ذاكرة الأيام»
-  if (ctx.arg) { const id = decodeURIComponent(ctx.arg); if (ITEMS.some(i => i.id === id)) openItem(id, true); else if (STATES.some(s => s.id === id)) { st.y = STATES.find(s => s.id === id).y0; openState(id); } }
-  return () => { clearInterval(timer); ro.disconnect(); };
+  $('#ahF')?.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { f = b.dataset.f; paint(); } });
+  paint();
 }

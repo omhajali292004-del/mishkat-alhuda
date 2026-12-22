@@ -46,18 +46,30 @@ export const QURAN_FONTS = [
   ['KFGQPC Hafs', 'خط مصحف المدينة – حفص (مجمع الملك فهد)'], ['Amiri Quran', 'أميري قرآن (نسخ عثماني)'],
   ['Scheherazade New', 'شهرزاد (نسخ واضح)'], ['Noto Naskh Arabic', 'نسخ نوتو'], ['Lateef', 'لطيف'], ['Amiri', 'أميري'],
 ];
-export const HEAD_FONTS = [['Reem Kufi', 'ريم كوفي'], ['Aref Ruqaa', 'عارف رقعة'], ['El Messiri', 'المسيري'], ['Noto Kufi Arabic', 'كوفي نوتو']];
+export const HEAD_FONTS = [['Mishkat Thuluth', 'خط الثلث'], ['Amiri', 'النسخ الواضح'], ['Aref Ruqaa', 'الرقعة'], ['El Messiri', 'المسيري'], ['Tajawal', 'تجوال (بسيط)']];
+// الخطوط المرفقة مع الموقع؛ وما عداها يُجلب عند اختياره فقط ليبقى الفتح سريعاً
+const BUNDLED = new Set(['Mishkat Thuluth', 'Amiri', 'Amiri Quran', 'Tajawal', 'KFGQPC Hafs']);
+function needFont(name) {
+  if (BUNDLED.has(name) || document.querySelector(`link[data-font="${name}"]`)) return;
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.font = name;
+  l.href = `https://fonts.googleapis.com/css2?family=${name.replace(/ /g, '+')}:wght@400;700&display=swap`; document.head.appendChild(l);
+}
 
 const THEMES = [
+  ['kiswah', '#0b0d0c', '#f2f3f1'], ['layl', '#0d100f', '#d9b566'],
   ['day', '#0f5b45', '#f7f5ef'], ['warm', '#d4a24c', '#1b1612'], ['emerald', '#0c3b2e', '#eef4f0'],
   ['gold', '#7a4f12', '#f6efe0'], ['custom', null, null],
 ];
 
+const THEME_T = (k) => k === 'الكسوة' || k === 'الليل' ? k : t(k);
 const DEFAULTS = {
-  lang: 'ar', theme: 'emerald', uiFont: 'Tajawal', quranFont: 'Amiri Quran', headFont: 'Reem Kufi',
+  lang: 'ar', theme: 'kiswah', uiFont: 'Tajawal', quranFont: 'Amiri Quran', headFont: 'Mishkat Thuluth', v: 2,
   custom: { primary: '#14532d', accent: '#d4a017', bg: '#f4f1ea', ink: '#1b1b1b' }, quranSize: 100,
 };
-export const settings = Object.assign({}, DEFAULTS, store.get('settings', {}));
+const saved = store.get('settings', null);
+export const settings = Object.assign({}, DEFAULTS, saved || {});
+// ترقية لمرة واحدة: الخط الكوفي القديم والسمة الافتراضية القديمة إلى الواجهة الجديدة، مع إبقاء بقية اختيارات المستخدم
+if (saved && saved.v !== 2) { settings.v = 2; if (/Kufi/.test(settings.headFont)) settings.headFont = DEFAULTS.headFont; if (/Kufi/.test(settings.uiFont)) settings.uiFont = DEFAULTS.uiFont; if (settings.theme === 'emerald') settings.theme = 'kiswah'; store.set('settings', settings); }
 if (!LANGS.some(l => l.code === settings.lang)) settings.lang = 'ar';
 export const saveSettings = () => store.set('settings', settings);
 
@@ -81,7 +93,9 @@ export function applySettings() {
     r.style.setProperty('--ink', settings.custom.ink);
   } else ['--primary', '--accent', '--bg', '--ink'].forEach(p => r.style.removeProperty(p));
   r.style.setProperty('--ui-font', `'${settings.uiFont}', 'Inter', system-ui, sans-serif`);
-  r.style.setProperty('--head-font', `'${settings.headFont}', '${settings.uiFont}', sans-serif`);
+  [settings.uiFont, settings.headFont, settings.quranFont].forEach(needFont);
+  r.style.setProperty('--display-font', `'${settings.headFont}', 'Amiri', serif`);
+  r.style.setProperty('--head-font', settings.headFont === 'Mishkat Thuluth' ? "'Amiri', 'Noto Naskh Arabic', serif" : `'${settings.headFont}', 'Amiri', serif`);
   if (settings.quranFont === 'KFGQPC Hafs') ensureHafs();
   r.style.setProperty('--quran-font', `'${settings.quranFont}', 'Amiri Quran', 'Amiri', serif`);
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(r).getPropertyValue('--hero').trim() || '#0c3b2e';
@@ -125,7 +139,7 @@ function renderSettings() {
     <h3>${esc(t('language'))}</h3>
     <select id="sLang">${LANGS.map(l => `<option value="${l.code}" ${l.code === settings.lang ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
     <h3>${esc(t('theme'))}</h3>
-    <div class="swatches">${THEMES.map(([id, p, b]) => `<button class="swatch ${settings.theme === id ? 'on' : ''}" data-theme-id="${id}" style="background:${p ? `linear-gradient(135deg, ${p} 50%, ${b} 50%)` : 'conic-gradient(#e74c3c,#f1c40f,#2ecc71,#3498db,#9b59b6,#e74c3c)'}">${esc(t({ day: 'tDay', warm: 'tWarm', emerald: 'tEmerald', gold: 'tGold', custom: 'tCustom' }[id]))}</button>`).join('')}</div>
+    <div class="swatches">${THEMES.map(([id, p, b]) => `<button class="swatch ${settings.theme === id ? 'on' : ''}" data-theme-id="${id}" style="background:${p ? `linear-gradient(135deg, ${p} 50%, ${b} 50%)` : 'conic-gradient(#e74c3c,#f1c40f,#2ecc71,#3498db,#9b59b6,#e74c3c)'}">${esc(THEME_T({ kiswah: 'الكسوة', layl: 'الليل', day: 'tDay', warm: 'tWarm', emerald: 'tEmerald', gold: 'tGold', custom: 'tCustom' }[id]))}</button>`).join('')}</div>
     <div id="customBox" class="grid" style="margin-top:10px;grid-template-columns:repeat(2,1fr)" ${settings.theme === 'custom' ? '' : 'hidden'}>
       <label class="field">${esc(t('primary'))}<input type="color" id="cPrimary" value="${settings.custom.primary}"></label>
       <label class="field">${esc(t('accent'))}<input type="color" id="cAccent" value="${settings.custom.accent}"></label>
@@ -188,6 +202,7 @@ async function route() {
   const view = $('#view');
   closeNav(); closeSettings();
   markNav();
+  document.body.dataset.route = id;
   document.title = `${t(id === 'home' ? 'appName' : (ROUTES.find(r => r.id === id)?.label || id))} | ${t('appName')}`;
   view.innerHTML = `<div class="empty"><span class="spinner"></span><p>${esc(t('loading'))}</p></div>`;
   try {
@@ -230,24 +245,33 @@ async function renderHome(view, tried = new Set()) {
   }
   const last = store.get('lastPage', 1);
   const g = GROUPS[lang()] || GROUPS.en;
-  const groups = g.map((title, gi) => gi === 0 ? '' : `<section class="hg"><h2 class="hg-t">${esc(title)}</h2><nav class="quick">${ROUTES.filter(r => r.group === gi && !r.hidden).map(r => `<a href="#${r.id}" style="--c:${r.c}"><span class="ic">${icon(r.ic)}</span><b>${esc(t(r.label || r.id))}</b><small>${esc(DESC[r.id] || '')}</small></a>`).join('')}${gi === 2 ? `<a href="#mushaf-recite" style="--c:#0f7b5f"><span class="ic">${icon('mic')}</span><b>${lang() === 'ar' ? 'التسميع في المصحف' : 'Recite in Mushaf'}</b><small>اقرأ من حفظك والصفحة مخفية، مع عدّ الأخطاء</small></a>` : ''}</nav></section>`).join('');
+  const groups = g.map((title, gi) => gi === 0 ? '' : `<section class="hg"><h2 class="hg-t">${esc(title)}</h2><nav class="quick">${ROUTES.filter(r => r.group === gi && !r.hidden).map(r => `<a href="#${r.id}"><span class="ic">${icon(r.ic)}</span><b>${esc(SHORT[r.id] && lang() === 'ar' ? SHORT[r.id] : t(r.label || r.id))}</b><small>${esc(DESC[r.id] || '')}</small></a>`).join('')}${gi === 2 ? `<a href="#mushaf-recite"><span class="ic">${icon('mic')}</span><b>${lang() === 'ar' ? 'تسميع القرآن' : 'Recite Quran'}</b><small>اقرأ من حفظك والصفحة مخفية، مع عدّ الأخطاء</small></a>` : ''}</nav></section>`).join('');
+  const lastM = store.get('matnLast');
 
   view.innerHTML = `
+  <header class="kw">
+    <div class="kw-top"><span>${esc(hijri(new Date(), lang() === 'ar' ? 'ar-SA' : lang()))}</span><span id="kwCity"></span></div>
+    <div class="kw-belt"><h1>${esc(t('appName'))}</h1></div>
+    <a class="kw-next" id="homeNext" href="#times"><small>${esc(t('nextPrayer'))}</small><b>—</b><span class="left" id="homeNextSub"></span></a>
+    <div class="kw-day" id="kwDay"></div>
+  </header>
   <section class="hero" aria-label="${esc(t('welcomeDua'))}">
     <span class="label">${esc(t('welcomeDua'))}</span>
     <div class="dua" title="${esc(text)}">${esc(text.trim())}</div>
     <div class="dua-tr" id="duaTr"></div>
-    <div class="src">${esc(t('source'))}: ${esc(src)}</div>
+    <div class="src">${esc(src)}</div>
     <div class="row">${link}<button class="btn" id="newDua">${icon('refresh')}<span>دعاء آخر</span></button></div>
   </section>
+  <a class="kw-feature" href="#sim3d-explore" style="background-image:url(assets/home-haram.jpg)"><div><h2>استكشف مكة</h2><p>تجوّل في المسجد الحرام وما حوله بالمجسّم، واعرف الأبواب ومحطات الحافلات، وتدرّب على الطواف والسعي قبل أن تصل.</p><span class="btn">${icon('sim3d')}<span>ابدأ الجولة</span></span></div></a>
   <div class="home-strip">
-    <a class="card hs" id="homeNext" href="#times" style="--c:#ef6c00"><div class="muted small">${esc(t('nextPrayer'))}</div><div class="stat-big">—</div><div class="muted small" id="homeNextSub"></div></a>
-    <a class="card hs" href="#mushaf-p${last}" style="--c:#0f7b5f"><div class="muted small">متابعة القراءة</div><div class="stat-big">${esc(t('page'))} ${arNum(last)}</div><div class="muted small hs-go">${esc(t('explore'))} ${icon('next')}</div></a>
-    <a class="card hs" id="homeZad" href="#zad" style="--c:#388e3c"><div class="muted small">${esc(t('zad'))}</div><div class="hs-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" class="bg"/><circle cx="18" cy="18" r="15.9" class="fg" stroke-dasharray="0 100"/></svg><b>—</b></div><div class="muted small" id="homeZadSub"></div></a>
-    <a class="card hs" id="homeAyyam" href="#ayyam" style="--c:#283593"><div class="muted small">${esc(t('ayyam'))}</div><div class="hs-ev" id="homeAyyamT">—</div></a>
-    ${store.get('khatma') ? `<div class="card hs" id="homeKhatma" style="--c:#2e7d32"><div class="muted small">${esc(t('khatma'))}</div><div class="stat-big">—</div></div>` : ''}
+    <a class="card hs" href="#mushaf-p${last}"><div class="muted small">متابعة القراءة</div><div class="stat-big">${esc(t('page'))} ${arNum(last)}</div></a>
+    <a class="card hs" id="homeZad" href="#zad"><div class="muted small">${esc(t('zad'))}</div><div class="hs-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" class="bg"/><circle cx="18" cy="18" r="15.9" class="fg" stroke-dasharray="0 100"/></svg><b>—</b></div><div class="muted small" id="homeZadSub"></div></a>
+    ${lastM ? `<a class="card hs" id="homeMatn" href="#mutun-${esc(lastM.id)}"><div class="muted small">آخر متن</div><div class="stat-big">—</div></a>` : ''}
+    <a class="card hs" id="homeAyyam" href="#ayyam"><div class="muted small">${esc(t('ayyam'))}</div><div class="hs-ev" id="homeAyyamT">—</div></a>
+    ${store.get('khatma') ? `<div class="card hs" id="homeKhatma"><div class="muted small">${esc(t('khatma'))}</div><div class="stat-big">—</div></div>` : ''}
   </div>
   ${groups}`;
+  if (lastM) import('./core/util.js').then(u => u.local('mutun/index.json')).then(ix => { const m = ix.find(x => x.id === lastM.id), el = $('#homeMatn .stat-big'); if (m && el) el.textContent = m.title; }).catch(() => {});
 
   // زاد يومي + ذاكرة الأيام
   import('./modules/zad.js').then(m => m.zadToday?.()).then(z => {
@@ -281,11 +305,16 @@ async function renderHome(view, tried = new Set()) {
     }).catch(() => {});
   }
   // الصلاة القادمة
-  import('./modules/times.js').then(m => m.nextPrayerSummary?.()).then(sum => {
-    if (!sum) return;
-    const box = $('#homeNext'); if (!box) return;
-    box.querySelector('.stat-big').textContent = `${sum.name} ${sum.time}`;
-    $('#homeNextSub').textContent = `${sum.city} — ${sum.left}`;
+  let clock = null;
+  import('./modules/times.js').then(m => {
+    const paint = () => {
+      const box = $('#homeNext'); if (!box) { clearInterval(clock); return; }
+      const sum = m.nextPrayerSummary(), day = m.dayTimes();
+      box.querySelector('b').textContent = `${sum.name} ${sum.time}`;
+      $('#homeNextSub').textContent = sum.leftText; $('#kwCity').textContent = sum.city;
+      $('#kwDay').innerHTML = day.map(d => `<div class="${d.on ? 'on' : d.past ? 'past' : ''}">${esc(d.name)}<b>${esc(d.time)}</b></div>`).join('');
+    };
+    paint(); clock = setInterval(paint, 20000);
   }).catch(() => {});
   if (store.get('khatma')) import('./modules/khatma.js').then(m => m.summary?.()).then(sm => {
     const box = $('#homeKhatma'); if (!box || !sm) return;
@@ -293,12 +322,13 @@ async function renderHome(view, tried = new Set()) {
     box.insertAdjacentHTML('beforeend', `<div class="muted small">${esc(sm.sub)}</div><a class="btn sm" href="#khatma">${esc(t('explore'))}</a>`);
   }).catch(() => {});
 }
+const SHORT = { mushaf: 'المصحف', khatma: 'الختمة', qmap: 'العلاقات القرآنية', test: 'اختبار الحفظ', mutun: 'المتون', tajweed: 'التجويد', salah: 'الصلاة', hajj: 'الحج والعمرة', sim3d: 'استكشف مكة', times: 'المواقيت', qibla: 'القبلة', azkar: 'الأذكار', tasbih: 'المسبحة', zad: 'زاد يومي', search: 'البحث', fatwa: 'الفتاوى', zakat: 'الزكاة', mirath: 'المواريث', atlas: 'التاريخ', ayyam: 'ذاكرة الأيام' };
 const DESC = {
   tajweed: 'دورة للمبتدئين في ١٢ درساً بتدريبات، ومخارج الحروف برسم متحرك', zad: 'مهام يومية ونسبة إنجاز', ayyam: 'وقائع التاريخ الإسلامي في مثل هذا اليوم الهجري',
   mushaf: 'طبعة مجمع الملك فهد، تفسير، ترجمات، تلاوات', test: 'تسميع بصوتك وتقييم فوري', khatma: 'ورد يومي ومتابعة الإنجاز',
-  mutun: 'الجزرية، التحفة، الشاطبية وغيرها', salah: 'الفروض والنوافل والصلوات الخاصة', hajj: 'المناسك خطوة بخطوة',
+  mutun: 'سبعة وسبعون متناً: قراءة واستماع وتسميع بالصوت', salah: 'الفروض والنوافل والصلوات الخاصة', hajj: 'المناسك خطوة بخطوة',
   sim3d: 'عِش المنسك واستكشف مكة والمسجد الحرام', times: 'مواقيت دقيقة لكل المدن', qibla: 'بوصلة وحساب دقيق',
-  azkar: 'حصن المسلم مع عدّاد', search: 'بحث فوري في آيات القرآن وكتب الحديث التسعة', tasbih: 'عدّاد تسبيح بأهداف وأذكار مخصصة', mirath: 'قسمة التركة بالفروض والعصبات والحجب', qmap: 'خريطة تربط الكلمة بآياتها وقصصها وموضوعاتها', atlas: 'الدول والأعلام والغزوات على خريطة زمنية', fatwa: 'بحث في فتاوى الشيخ ابن باز', zakat: 'نقد وذهب وتجارة وزروع وأنعام',
+  azkar: 'حصن المسلم مع عدّاد', search: 'بحث فوري في آيات القرآن وكتب الحديث التسعة', tasbih: 'عدّاد تسبيح بأهداف وأذكار مخصصة', mirath: 'قسمة التركة بالفروض والعصبات والحجب', qmap: 'خريطة تربط الكلمة بآياتها وقصصها وموضوعاتها', atlas: 'قصة الإسلام في سبعة فصول سهلة، مع خريطة', fatwa: 'بحث في فتاوى الشيخ ابن باز', zakat: 'نقد وذهب وتجارة وزروع وأنعام',
 };
 
 // ---------- التاريخ ووضع التركيز ----------

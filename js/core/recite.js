@@ -47,12 +47,12 @@ export function forms(uthWord) {
 const strip = (w) => w.replace(/^(و|ف)(?=...)/, '').replace(/^(ب|ل|ك)(?=ال..)/, '').replace(/^ال(?=..)/, '').replace(/^لل(?=..)/, '');
 // التسامح: فرق صوتي/مدّي خفيف في الكلمات القصيرة، وحرف كامل في الطويلة فقط (حتى لا تُقبل «عليم» مكان «حليم»)
 const tol = (len) => len >= 9 ? 1.5 : len >= 7 ? 1 : len >= 2 ? 0.5 : 0;
-export function same(h, fs) {
+export function same(h, fs, loose = 0) {
   for (const f of fs) {
     if (h === f) return true;
     const a = strip(h), b = strip(f);
     if (a === b) return true;
-    if (lev(a, b) <= tol(Math.min(a.length, b.length))) return true;
+    if (lev(a, b) <= tol(Math.min(a.length, b.length)) + (loose && Math.min(a.length, b.length) >= 4 ? loose : 0)) return true;
   }
   return false;
 }
@@ -65,14 +65,14 @@ export function same(h, fs) {
  * - الإبدال: كلمة مسموعة لا تطابق تليها كلمة تطابق المتوقعة التالية ⇒ خطأ في الكلمة.
  * - الفروق الصوتية الخفيفة التي يقع فيها التعرّف (س/ص، ض/د، المد) مقبولة عبر same().
  */
-export function align(exp, heard, strict = true) {
+export function align(exp, heard, strict = true, loose = 0) {
   let p = 0, hi = 0; const marks = [];
-  const at = (h, i) => i < exp.length && same(h, exp[i]);
+  const at = (h, i) => i < exp.length && same(h, exp[i], loose);
   while (hi < heard.length && p < exp.length) {
     const h = heard[hi], h2 = heard[hi + 1] ? h + heard[hi + 1] : null;
     if (at(h, p)) { marks[p++] = 1; hi++; continue; }
     if (h2 && at(h2, p)) { marks[p++] = 1; hi += 2; continue; }
-    if (p + 1 < exp.length && exp[p].some(a => exp[p + 1].some(b => same(h, [a + b])))) { marks[p++] = 1; marks[p++] = 1; hi++; continue; }
+    if (p + 1 < exp.length && exp[p].some(a => exp[p + 1].some(b => same(h, [a + b], loose)))) { marks[p++] = 1; marks[p++] = 1; hi++; continue; }
     const nxt = heard[hi + 1];
     // إبدال كلمة واحدة: الكلمة التالية تطابق ما بعدها ⇒ هذه الكلمة أُبدلت (خطأ)
     if (nxt && at(nxt, p + 1)) { marks[p] = -1; p++; hi++; continue; }
@@ -129,8 +129,8 @@ export function createReciter(words, cb = {}) {
   };
   function update(interim) {
     const finalText = [...sessions, curFinal].join(' ');
-    const fin = align(exp, normText(finalText), true);
-    const all = align(exp, normText(finalText + ' ' + interim), false);
+    const fin = align(exp, normText(finalText), true, cb.loose);
+    const all = align(exp, normText(finalText + ' ' + interim), false, cb.loose);
     fin.marks.forEach((m, i) => { if (m === -1 && !errors.has(i)) { errors.add(i); cb.onNewError?.(i); } });
     const marks = [];
     for (let i = 0; i < exp.length; i++) marks[i] = errors.has(i) ? -1 : (all.marks[i] === 1 || fin.marks[i] === 1 ? 1 : undefined);
@@ -181,5 +181,5 @@ export function createReciter(words, cb = {}) {
     cb.onState?.(false, 'توقف الاستماع');
   }
   function reset() { sessions = []; curFinal = ''; lastPtr = 0; errors.clear(); doneFired = false; }
-  return { start, stop, reset, get listening() { return listening; }, errors, exp, align: (txt) => align(exp, normText(txt)) };
+  return { start, stop, reset, get listening() { return listening; }, errors, exp, align: (txt) => align(exp, normText(txt), true, cb.loose) };
 }

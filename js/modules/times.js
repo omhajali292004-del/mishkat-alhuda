@@ -50,8 +50,16 @@ const leftStr = (ms) => {
 
 export function nextPrayerSummary() {
   const loc = getLocation();
-  const n = nextOf(loc);
-  return { name: t(n.key), time: fmt(n.at, loc.tz), city: loc.name, left: leftStr(n.at - new Date()) };
+  const n = nextOf(loc), mins = Math.max(0, Math.round((n.at - new Date()) / 60000)), h = Math.floor(mins / 60), m = mins % 60;
+  const hW = h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : `${arNum(h)} ${h > 10 ? 'ساعة' : 'ساعات'}`, mW = m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : `${arNum(m)} ${m > 10 ? 'دقيقة' : 'دقائق'}`;
+  const leftText = lang() !== 'ar' ? `${h ? h + ' h ' : ''}${m} min` : mins === 0 ? 'حان الوقت' : 'بعد ' + [h ? hW : '', m ? mW : ''].filter(Boolean).join(' و');
+  return { name: t(n.key), time: fmt(n.at, loc.tz), city: loc.name, left: leftStr(n.at - new Date()), leftText };
+}
+/** الصلوات الخمس لليوم مع حالة كل منها (للشريط في الصفحة الرئيسية) */
+export function dayTimes() {
+  const loc = getLocation(), now = new Date(), pt = compute(loc, now), n = nextOf(loc, now);
+  const f = new Intl.DateTimeFormat(lang() === 'ar' ? 'ar-SA-u-nu-arab' : lang(), { hour: 'numeric', minute: '2-digit', timeZone: loc.tz });
+  return KEYS.filter(k => k !== 'sunrise').map(k => ({ name: t(k), time: f.formatToParts(pt[k]).filter(p => p.type !== 'dayPeriod').map(p => p.value).join('').trim(), past: pt[k] <= now, on: k === n.key && pt[k] > now }));
 }
 
 export async function mount(view) {
