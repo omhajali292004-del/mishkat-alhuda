@@ -52,6 +52,8 @@ export function setToday(m, from, n) {
   if (p.log?.[k]?.new) delete p.log[k].new;
   p.next = Math.max(1, Math.min(m.count, from)); p.tmp = { d: k, n: Math.max(1, n) }; put(L);
 }
+/** تغيير المقدار اليومي لخطة قائمة، ويسري على ورد اليوم إن لم يُنجز بعد */
+export function setPer(id, n) { const L = plans(), p = L.find(x => x.id === id); if (!p) return; p.per = Math.max(1, Math.min(100, n)); delete p.tmp; put(L); }
 export const planDone = (p, key) => !!p?.log?.[key]?.new;
 /** تاريخ الختام المتوقع بحسب المقدار والأيام */
 export function endDate(p, m) {
