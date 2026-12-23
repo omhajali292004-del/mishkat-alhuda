@@ -71,7 +71,7 @@ export async function usage() {
 export async function remove(x) { if (x.font) return void await caches.delete('mishkat-mushaf-font'); const c = await open(); for (const r of await c?.keys() || []) if (x.re.test(r.url)) await c.delete(r); }
 
 // ---------- حالة الاتصال ----------
-export const NET = { fatwa: 'الفتاوى' };                        // يحتاج النت دائماً
+export const NET = {};                        // يحتاج النت دائماً
 export const PACK = { sim3d: ['المحاكاة واستكشف مكة'], kids: ['ركن الأطفال'] };   // يحتاج تحميلاً مرة
 const M = (...a) => a.map(x => `assets/models/${x}`);
 const SCENE = { wudu: M('human.glb', 'wudu.glb', 'wudu_lm.jpg'), tayammum: M('human.glb', 'moves.bin'), salah: M('human.glb', 'human_row.glb', 'mosque.glb', 'salah.bin'), janazah: M('human.glb', 'human_row.glb', 'mosque.glb'), umrah: M('human.glb', 'dress_ihram.bin', 'kaaba_fab.glb', 'haram.glb'), hajj: M('human.glb', 'dress_ihram.bin', 'kaaba_fab.glb', 'mashaer_real.glb'), explore: M('human.glb', 'crowd.bin', 'kaaba_fab.glb', 'haram.glb') };

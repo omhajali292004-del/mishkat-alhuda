@@ -22,7 +22,6 @@ export const I = {
   zad: S('<rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="m8 9 1.5 1.5L12 8M8 15l1.5 1.5L12 14M14 9.5h2.5M14 15.5h2.5"/>'),
   search: S('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
   hadith: S('<path d="M6 17h3l2-4V7H5v6h3zM14 17h3l2-4V7h-6v6h3z"/>'),
-  fatwa: S('<path d="M4 5.5h16v10H9l-5 4z"/><path d="M10 8.7a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6 1v.4M12 13.7v.1"/>'),
   zakat: S('<ellipse cx="12" cy="6.5" rx="7" ry="2.5"/><path d="M5 6.5v5c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-5M5 11.5v5c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-5"/>'),
   mirath: S('<path d="M12 4v16M7 20h10M5 7h14M12 4.5 12 7"/><path d="m5 7-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>'),
   atlas: S('<path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 18.5 10c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),

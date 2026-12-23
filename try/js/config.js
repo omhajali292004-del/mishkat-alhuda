@@ -41,10 +41,6 @@ export const CONFIG = {
     { id: 'ajamy',    name: 'أحمد بن علي العجمي',      en: 'Ahmad Al-Ajamy',          ayah: 'ahmed_ibn_ali_al_ajamy_128kbps', match: ['العجمي'] },
   ],
 
-  // وكيل الفتاوى (Cloudflare Worker في مجلد worker/) — ضع رابط النشر هنا
-  fatwaProxy: '', // مثال: 'https://mishkat-fatwa.<account>.workers.dev'
-  binbazSite: 'https://binbaz.org.sa',
-
   // تسجيلات المتون بصوت الشيخ بدر التركي: ضع روابط MP3 المرخّصة لكل متن (أو اتركها فارغة)
   // الصيغة: { tuhfa: 'https://.../tuhfa.mp3', jazariyya: '...', shatibiyya: '...' }
   mutunReader: 'بدر التركي',

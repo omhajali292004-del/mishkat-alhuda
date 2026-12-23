@@ -28,7 +28,6 @@ export const ROUTES = [
   { id: 'zad',     ic: 'zad', group: 4, c: '#388e3c' },
   { id: 'search',  ic: 'search', group: 5, label: 'searchAll', c: '#455a64' },
   { id: 'hadith',  ic: 'hadith', group: 5, hidden: true }, // الأربعون النووية — يُفتح من صفحة البحث
-  { id: 'fatwa',   ic: 'fatwa', group: 5, c: '#3949ab' },
   { id: 'zakat',   ic: 'zakat', group: 5, c: '#a1887f' },
   { id: 'mirath',  ic: 'mirath', group: 5, c: '#6d4c41' },
   { id: 'atlas',   ic: 'atlas', group: 6, c: '#b71c1c' },
@@ -39,7 +38,7 @@ export const ROUTES = [
 const SIMS = { salah: [['sim3d-wudu', 'drop', 'محاكاة الوضوء', 'wudu'], ['sim3d-tayammum', 'sand', 'محاكاة التيمم', 'tayammum'], ['sim3d-salah', 'sim3d', 'محاكاة الصلاة', 'salah'], ['sim3d-janazah', 'moon', 'صلاة الجنازة', 'janazah']] };
 // صورة كل قسم في قائمة الجوال، وعرضها من ستة أعمدة (نصف الصف ٣، ثلثه ٢، كله ٦)
 const PIC = { mushaf: 'mushaf', khatma: 'khatma', test: 'mic', mutun: 'mutun', tajweed: 'tajweed', salah: 'mihrab', hajj: 'tawaf', sim3d: 'haram', rafiq: 'masaa' };
-const WIDE = { mushaf: 3, khatma: 3, salah: 3, 'sim3d-wudu': 3, hajj: 3, sim3d: 3, search: 3, fatwa: 3, zakat: 3, mirath: 3, atlas: 3, ayyam: 3, kids: 6 };
+const WIDE = { mushaf: 3, khatma: 3, salah: 3, 'sim3d-wudu': 3, hajj: 3, sim3d: 3, search: 2, zakat: 2, mirath: 2, atlas: 3, ayyam: 3, kids: 6 };
 const GROUPS = {
   ar: ['', 'القرآن الكريم', 'الحفظ والتعلّم', 'العبادات', 'الذكر واليوم', 'العلم والأدوات', 'التاريخ', 'للصغار'],
   en: ['', 'Quran', 'Memorize & Learn', 'Worship', 'Dhikr & Day', 'Knowledge & Tools', 'History', 'Kids'],
@@ -310,7 +309,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault(); e.stopPropagation(); closeNav(); d === 'net' ? needNet(NET[id]) : notHere(PACK[id][0]);
 }, true);
 for (const ev of ['online', 'offline']) window.addEventListener(ev, () => { markOffline(); if (ev === 'offline') toast('أنت الآن بدون نت. ما حُمّل يعمل كالمعتاد'); });
-const SHORT = { mushaf: 'المصحف', khatma: 'الختمة', test: 'اختبار الحفظ', mutun: 'المتون', tajweed: 'التجويد', salah: 'الصلاة', hajj: 'الحج والعمرة', sim3d: 'استكشف مكة', rafiq: 'رفيق العمرة', kids: 'الأطفال', times: 'المواقيت', qibla: 'القبلة', azkar: 'الأذكار', tasbih: 'المسبحة', zad: 'زاد يومي', search: 'البحث', fatwa: 'الفتاوى', zakat: 'الزكاة', mirath: 'المواريث', atlas: 'التاريخ', ayyam: 'ذاكرة الأيام' };
+const SHORT = { mushaf: 'المصحف', khatma: 'الختمة', test: 'اختبار الحفظ', mutun: 'المتون', tajweed: 'التجويد', salah: 'الصلاة', hajj: 'الحج والعمرة', sim3d: 'استكشف مكة', rafiq: 'رفيق العمرة', kids: 'الأطفال', times: 'المواقيت', qibla: 'القبلة', azkar: 'الأذكار', tasbih: 'المسبحة', zad: 'زاد يومي', search: 'البحث', zakat: 'الزكاة', mirath: 'المواريث', atlas: 'التاريخ', ayyam: 'ذاكرة الأيام' };
 
 // ---------- التاريخ ووضع التركيز ----------
 function updateDate() {
