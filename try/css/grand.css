@@ -578,3 +578,6 @@ button.hm-r { width: 100%; border: 0; border-bottom: 1px solid var(--line); back
   .sidenav a:not(.pr) > span:last-child { text-shadow: 0 1px 6px rgb(0 0 0 / .8); } .sidenav a:not(.pr) .ic, .sidenav a.on:not(.pr) .ic { display: none; }
   .sidenav a.on:not(.pr) { box-shadow: 0 0 0 2px #f3dc9c; } .sidenav a:not(.pr):active { transform: scale(.975); } .sidenav a:not(.pr) { transition: transform .15s; }
 }
+/* المصادر والحقوق */
+.ab { max-width: 760px; margin: 0 auto; padding-bottom: 24px; } .ab section { margin: 0 0 30px; } .ab h2 { margin: 0 0 4px; font-size: 22px; } .ab dl { margin: 0; } .ab dl > div { padding: 13px 0; border-bottom: 1px solid var(--line); } .ab dt { font-weight: 700; font-size: 16.5px; } .ab dd { margin: 3px 0 0; line-height: 1.8; } .ab small { display: block; color: var(--muted); font-size: 14.5px; line-height: 1.75; } .ab p { line-height: 1.9; }
+.ab .lnk { padding: 0; margin: 0; }

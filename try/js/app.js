@@ -33,6 +33,7 @@ export const ROUTES = [
   { id: 'atlas',   ic: 'atlas', group: 6, c: '#b71c1c' },
   { id: 'ayyam',   ic: 'ayyam', group: 6, c: '#283593' },
   { id: 'kids',    ic: 'star', group: 7, c: '#c2185b' },
+  { id: 'about',   ic: 'info', group: 7, hidden: true }, // المصادر والحقوق: تُفتح من الإعدادات
 ];
 // محاكاة تُفتح من القائمة مباشرة
 const SIMS = { salah: [['sim3d-wudu', 'drop', 'محاكاة الوضوء', 'wudu'], ['sim3d-tayammum', 'sand', 'محاكاة التيمم', 'tayammum'], ['sim3d-salah', 'sim3d', 'محاكاة الصلاة', 'salah'], ['sim3d-janazah', 'moon', 'صلاة الجنازة', 'janazah']] };
@@ -167,7 +168,7 @@ function renderSettings() {
     <div class="row"><button class="btn" id="sCopy">${icon('download')}<span>احفظ نسخة</span></button><button class="btn" id="sRs">${icon('refresh')}<span>استرجع نسخة</span></button></div>
     <h3>الملفات المحمّلة</h3><div id="sPk"><p class="small muted">…</p></div>
     <div class="row" style="margin-top:18px"><button class="btn" id="sRep">${icon('info')}<span>بلّغ عن خطأ</span></button><button class="btn" id="sReset">${esc(t('reset'))}</button></div>
-    <p class="small muted" style="margin-top:20px">مشكاة الهدى ${CONFIG.version} — كل شيء محفوظ في جهازك وحده. <a class="lnk" href="${CONFIG.site}privacy.html" target="_blank" rel="noopener">الخصوصية</a></p>`;
+    <p class="small muted" style="margin-top:20px">مشكاة الهدى ${CONFIG.version} — كل شيء محفوظ في جهازك وحده. <a class="lnk" href="#about">المصادر والحقوق</a> · <a class="lnk" href="${CONFIG.site}privacy.html" target="_blank" rel="noopener">الخصوصية</a></p>`;
   const s = $('#settings');
   if (native()) import('./core/alerts.js').then(m => m.panel($('#sAl'))).catch(() => {});
   s.querySelector('[data-close]').onclick = toggleSettings;
