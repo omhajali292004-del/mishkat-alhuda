@@ -30,7 +30,7 @@ const STAGES = [
     f: ['صلّي ركعتين خلف مقام إبراهيم إن تيسّر، وإلا ففي أي مكان من المسجد.', 'اقرئي في الأولى «الكافرون»، وفي الثانية «الإخلاص».'], ayah: Q.maqam, src: 'البقرة: ١٢٥' },
   { id: 'zamzam', n: 'زمزم', next: 'أنا على الصفا',
     m: ['اشرب من ماء زمزم حتى ترتوي، وادعُ بما شئت.', 'ارجع إلى الحجر الأسود فاستلمه إن تيسّر، ثم توجّه إلى الصفا.'],
-    f: ['اشربي من ماء زمزم حتى ترتوي، وادعي بما شئتِ.', 'ثم توجّهي إلى الصفا.'], hadith: 'ماءُ زمزمَ لما شُرِبَ له', src: 'رواه ابن ماجه' },
+    f: ['اشربي من ماء زمزم حتى ترتوي، وادعي بما شئتِ.', 'ثم توجّهي إلى الصفا.'], hadith: 'ماءُ زمزمَ لما شُرِبَ له', src: 'رواه ابن ماجه (٣٠٦٢)، وصححه الألباني' },
   { id: 'sai', n: 'السعي', laps: 1 },
   { id: 'halq', n: 'الحلق أو التقصير', next: 'أتممتُ العمرة',
     m: ['احلق رأسك، أو قصّر من جميعه. والحلق أفضل.', 'وبهذا حللتَ من إحرامك.'], f: ['قصّري من أطراف شعرك قدر أنملة.', 'وبهذا حللتِ من إحرامك.'], warn: { m: 'لا يكفي قصّ شعرات من جانب الرأس.', f: '' } },
@@ -82,7 +82,7 @@ export async function mount(view) {
   };
   const awake = async () => { try { if (document.body.classList.contains('rf-on') && navigator.wakeLock && !document.hidden) lock = await navigator.wakeLock.request('screen'); } catch {} };
   const say = (d) => {
-    const o = []; if (d.pre) o.push(`<p class="rf-q">﴿${d.pre}﴾</p>`); if (d.pre2) o.push(`<p class="rf-d sm">${d.pre2}</p>`); if (d.ayah) o.push(`<p class="rf-q">﴿${d.ayah}﴾</p>`); if (d.say) o.push(`<p class="rf-d ${d.say.length > 120 ? 'long' : ''}">${d.say}</p>`); if (d.hadith) o.push(`<p class="rf-d">«${d.hadith}»</p>`);
+    const o = []; if (d.pre) o.push(`<p class="rf-q">﴿${d.pre}﴾</p>`); if (d.pre2) o.push(`<p class="rf-d sm">${d.pre2}</p>`); if (d.ayah) o.push(`<p class="rf-q">﴿${d.ayah}﴾</p>`); if (d.say) o.push(`<p class="rf-d ${d.say.length > 120 ? 'long' : ''}">${d.say}</p>`); if (d.hadith) o.push(`<small>قال النبي صلى الله عليه وسلم:</small><p class="rf-d">«${d.hadith}»</p>`);
     if (d.src) o.push(`<small>${d.src}</small>`); if (d.note) o.push(`<small>${d.note}</small>`); const v = d.say && N.hasRecorded(d.say) ? d.say : d.ayah === Q.rukn && N.hasRecorded(RAFIQ_SAY[4]) ? RAFIQ_SAY[4] : ''; if (v) o.push(`<button class="rf-say" data-say="${esc(v)}">${icon('play')}<span>اسمعه</span></button>`); return o.join('');
   };
   function run() {
