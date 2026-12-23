@@ -60,6 +60,11 @@ export function prefetchTiming(s) {
   const r = getReciter();
   if (r.timed) timingFor(r, s).catch(() => {});
 }
+/** حدود المقطع المسموع: يبدأ قبل الآية بقليل وينتهي بعدها بقليل داخل السكتة، فلا يُقتطع حرف من أولها ولا من آخرها */
+function edges(it, tm) {
+  const p = tm[it.a - 1], n = tm[it.a + 1], [t0, t1] = it.t;
+  it.b = Math.max(0, p ? t0 - Math.min(400, Math.max(0, t0 - p[1]) * .6) : it.a ? t0 - 250 : t0); it.e = n ? t1 + Math.min(300, Math.max(0, n[0] - t1) * .4) : t1 + 400;
+}
 const surahFile = (r, s) => r.timed.server + pad3(s) + '.mp3';
 
 // ---------- مستوى السورة عبر MP3Quran ----------
@@ -104,6 +109,7 @@ export async function playRange(s, a1, a2, { ayahRepeat = 1, rangeRepeat = 1, to
     // الآية 0 في التوقيت هي الاستعاذة/البسملة قبل الآية الأولى
     if (a1 === 1 && s !== 9 && tm[0] && tm[0][1] > 500) queue.push({ s, a: 0, bism: true, forS: s, url, t: tm[0] });
     for (let a = a1; a <= a2; a++) if (tm[a]) queue.push({ s, a, url, t: tm[a] });
+    queue.forEach(it => edges(it, tm));
   } else if (!r.ayah) return playSurah(s); // قارئ متاح بالسور الكاملة فقط
   else {
     queue = [];
@@ -141,7 +147,7 @@ function clearSeekWait() {
 }
 function playTimed(it) {
   clearSeekWait();
-  const target = it.t[0] / 1000;
+  const target = it.b / 1000;
   const token = { tries: 0 };
   const onSeeked = () => {
     if (seekWait !== token) return;
@@ -181,9 +187,9 @@ function playCurrent() {
   // تحميل مسبق
   const n = queue[qi + 1];
   if (n && !n.url && r.ayah) next.src = ayahUrl(r, n.s, n.a);
-  if (!it.bism) document.dispatchEvent(new CustomEvent('mishkat:ayah', { detail: { s: it.s, a: it.a } }));
-  updateUi();
+  mark(); updateUi();
 }
+function mark() { const it = queue[qi]; if (it && !it.bism) document.dispatchEvent(new CustomEvent('mishkat:ayah', { detail: { s: it.s, a: it.a } })); }
 
 function onItemEnd() {
   if (opts.mode === 'surah') return stop();
@@ -199,12 +205,18 @@ function onItemEnd() {
   playCurrent();
 }
 audio.addEventListener('ended', onItemEnd);
-// إيقاف المقطع عند نهاية الآية بدقة: فحص كل ٤٠ ملّي ثانية (حدث timeupdate يتأخر حتى ربع ثانية فتُسمع بداية الآية التالية)
+// ملف السورة الواحد يستمر بلا توقف ولا قفز من آية إلى التي تليها (القفز كان يأكل أول حرف كالواو)، ويتحرك التظليل وحده.
+// لا نوقف الصوت إلا عند تكرار الآية أو نهاية المدى.
 setInterval(() => {
   const it = queue[qi];
   if (opts.mode !== 'ayah' || !it?.t || audio.paused || seekWait || audio.seeking) return;
-  const now = audio.currentTime * 1000;
-  if (now >= it.t[1] - 30 && now < it.t[1] + 5000) { audio.pause(); onItemEnd(); }
+  const now = audio.currentTime * 1000; if (now >= it.b - 1500 && now < it.e) return;
+  const n = queue[qi + 1], again = !it.bism && rep + 1 < opts.ayahRepeat;
+  if (now >= it.e && now < it.e + 5000 && (again || !n || n.url !== it.url || n.b > it.e + 1500)) { audio.pause(); return onItemEnd(); }
+  // الآية التالية، أو الموضع الذي وصل إليه الصوت إن سحب المستمع الشريط أو كانت الشاشة مقفلة
+  let k = -1; queue.forEach((q, x) => { if (q.url === it.url && now >= q.b - 60) k = x; }); if (k < 0) k = 0;
+  if (k === qi) { if (now >= it.e) { audio.pause(); onItemEnd(); } return; }
+  qi = k; rep = 0; mark(); updateUi(); tell(true);
 }, 40);
 audio.addEventListener('timeupdate', () => {
   const p = $('#plProg');
