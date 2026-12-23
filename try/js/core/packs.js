@@ -13,19 +13,21 @@ export const urlOf = (p) => native() ? CONFIG.site + p : new URL(p, document.bas
 const open = () => globalThis.caches ? caches.open(NAME).catch(() => null) : Promise.resolve(null);
 let sizes = null; const sizeMap = async () => (sizes ||= await local('packs.json').catch(() => ({})));
 
+// ملف محفوظ تغيّر في الموقع (حجمه غير المسجّل): يُعاد جلبه ما دام في الجهاز نت
+const stale = async (hit, path) => { if (!hit || !navigator.onLine) return false; const want = (await sizeMap())[path], got = +hit.headers.get('content-length'); return !!(want && got && want !== got); };
 /** يعيد الملف: من الجهاز إن وُجد، وإلا من الشبكة ثم يحفظه */
 export async function fetchPack(path, onProgress) {
-  const u = urlOf(path), c = await open(), hit = await c?.match(u); if (hit) { onProgress?.(1); return hit; }
+  const u = urlOf(path), c = await open(), hit = await c?.match(u); if (hit && !(await stale(hit, path))) { onProgress?.(1); return hit; }
   const r = await fetch(u); if (!r.ok) throw new Error(`HTTP ${r.status}`); const total = (await sizeMap())[path] || +r.headers.get('content-length') || 0;
   const rd = r.body?.getReader(), parts = []; let n = 0;
   if (rd) for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; if (total) onProgress?.(Math.min(1, n / total)); }
   const blob = rd ? new Blob(parts, { type: r.headers.get('content-type') || '' }) : await r.blob(); const out = () => new Response(blob, { headers: { 'content-type': blob.type, 'content-length': String(blob.size) } });
   await c?.put(u, out()).catch(() => {}); onProgress?.(1); return out();
 }
-export async function has(paths) { const c = await open(); if (!c) return false; for (const p of paths) if (!(await c.match(urlOf(p)))) return false; return true; }
-export async function blobUrl(path) { const c = await open(), h = await c?.match(urlOf(path)); return h ? URL.createObjectURL(await h.blob()) : null; }
+export async function has(paths) { const c = await open(); if (!c) return false; for (const p of paths) { const h = await c.match(urlOf(p)); if (!h || await stale(h, p)) return false; } return true; }
+export async function blobUrl(path) { const c = await open(), h = await c?.match(urlOf(path)); return h && !(await stale(h, path)) ? URL.createObjectURL(await h.blob()) : null; }
 export const mb = (b) => b < 1048576 ? `${arNum(Math.max(1, Math.round(b / 1024)))} كيلوبايت` : `${arNum((b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace('.', '٫').replace(/٫0$/, ''))} ميجا`;
-const missing = async (paths) => { const c = await open(), o = []; for (const p of paths) if (!c || !(await c.match(urlOf(p)))) o.push(p); return o; };
+const missing = async (paths) => { const c = await open(), o = []; for (const p of paths) { const h = await c?.match(urlOf(p)); if (!h || await stale(h, p)) o.push(p); } return o; };
 export async function sizeOf(paths) { const s = await sizeMap(); return paths.reduce((a, p) => a + (s[p] || 0), 0); }
 
 const inFlight = new Map();
