@@ -7,6 +7,7 @@ import { store, $, $$, esc, hijri, greg, toast, arNum } from './core/util.js';
 import { backup, restore, report } from './core/files.js';
 import { dimmed, notHere, needNet, NET, PACK, usage, remove, mb, native } from './core/packs.js';
 import { icon } from './core/icons.js';
+import { pick, card, img, onTurn, KIDS } from './core/promos.js';
 
 // ---------- الأقسام ----------
 export const ROUTES = [
@@ -35,7 +36,10 @@ export const ROUTES = [
   { id: 'kids',    ic: 'star', group: 7, c: '#c2185b' },
 ];
 // محاكاة تُفتح من القائمة مباشرة
-const SIMS = { salah: [['sim3d-wudu', 'drop', 'محاكاة الوضوء'], ['sim3d-tayammum', 'sand', 'محاكاة التيمم'], ['sim3d-salah', 'sim3d', 'محاكاة الصلاة'], ['sim3d-janazah', 'moon', 'صلاة الجنازة']] };
+const SIMS = { salah: [['sim3d-wudu', 'drop', 'محاكاة الوضوء', 'wudu'], ['sim3d-tayammum', 'sand', 'محاكاة التيمم', 'tayammum'], ['sim3d-salah', 'sim3d', 'محاكاة الصلاة', 'salah'], ['sim3d-janazah', 'moon', 'صلاة الجنازة', 'janazah']] };
+// صورة كل قسم في قائمة الجوال، وعرضها من ستة أعمدة (نصف الصف ٣، ثلثه ٢، كله ٦)
+const PIC = { mushaf: 'mushaf', khatma: 'khatma', test: 'mic', mutun: 'mutun', tajweed: 'tajweed', salah: 'mihrab', hajj: 'tawaf', sim3d: 'haram', rafiq: 'masaa' };
+const WIDE = { mushaf: 3, khatma: 3, salah: 3, 'sim3d-wudu': 3, hajj: 3, sim3d: 3, search: 3, fatwa: 3, zakat: 3, mirath: 3, atlas: 3, ayyam: 3, kids: 6 };
 const GROUPS = {
   ar: ['', 'القرآن الكريم', 'الحفظ والتعلّم', 'العبادات', 'الذكر واليوم', 'العلم والأدوات', 'التاريخ', 'للصغار'],
   en: ['', 'Quran', 'Memorize & Learn', 'Worship', 'Dhikr & Day', 'Knowledge & Tools', 'History', 'Kids'],
@@ -112,10 +116,11 @@ function renderNav() {
   let html = '', last = -1;
   for (const r of ROUTES) {
     if (r.hidden) continue;
-    if (r.group !== last && g[r.group]) html += `<div class="group">${esc(g[r.group])}</div>`;
+    if (r.group !== last && g[r.group]) { if (r.group === 1 || r.group === 4) html += `<div class="nv-pr">${card(pick(1, r.group + 6)[0], { cls: 'nv' })}</div>`; html += `<div class="group">${esc(g[r.group])}</div>`; }
     last = r.group;
-    html += `<a href="#${r.id}" data-route="${r.id}" style="--c:${r.c || 'var(--primary)'}"><span class="ic">${icon(r.ic)}</span><span>${esc(arT(r.id))}</span></a>`;
-    for (const [href, ic, n] of SIMS[r.id] || []) html += `<a href="#${href}" data-route="sim3d" data-sub><span class="ic">${icon(ic)}</span><span>${n}</span></a>`;
+    const im = (k) => `<img class="nv-im" src="${img(k, '-s')}" alt="" loading="lazy" decoding="async">`;
+    html += `<a href="#${r.id}" data-route="${r.id}" class="nw${WIDE[r.id] || 2}" style="--c:${r.c || 'var(--primary)'}">${r.id === 'home' ? '' : im(PIC[r.id] || r.id)}<span class="ic">${icon(r.ic)}</span><span>${esc(arT(r.id))}</span></a>`;
+    for (const [href, ic, n, p] of SIMS[r.id] || []) html += `<a href="#${href}" data-route="sim3d" data-sub class="nw${WIDE[href] || 2}">${im(p)}<span class="ic">${icon(ic)}</span><span>${n}</span></a>`;
   }
   $('#sidenav').innerHTML = html;
   markOffline();
@@ -134,7 +139,7 @@ function renderBottomNav() {
 }
 function markNav() {
   const cur = currentRoute().id, id = cur === 'hadith' ? 'search' : cur;
-  $$('#sidenav a, #bottomNav a').forEach(a => a.classList.toggle('on', a.dataset.route === id && !('sub' in a.dataset)));
+  $$('#sidenav a, #bottomNav a').forEach(a => a.classList.toggle('on', a.dataset.route === id && !('sub' in a.dataset) && !a.classList.contains('pr')));
 }
 
 // ---------- لوحة الإعدادات ----------
@@ -259,7 +264,8 @@ async function renderHome(view) {
     <a class="hm-r" id="hmZ" href="#azkar-${zk}"><span class="hm-i">${icon(zs)}</span><span class="hm-t"><b>${lang() === 'ar' ? zn : esc(t('azkar'))}</b><small id="hmZs"></small></span><span class="hm-g">${icon('next')}</span></a>
     <a class="hm-r" id="hmA" href="#ayyam"><span class="hm-i">${icon('ayyam')}</span><span class="hm-t"><b>${lang() === 'ar' ? 'حكاية اليوم' : esc(t('ayyam'))}</b><small id="homeAyyamT"></small></span><span class="hm-g">${icon('next')}</span></a>
   </div>
-  <a class="kw-feature" href="#sim3d-explore" data-route="sim3d" style="background-image:url(assets/home-haram.jpg)"><div><h2>استكشف مكة</h2><p>تجوّل في المسجد الحرام وما حوله، وتدرّب على الطواف والسعي قبل أن تصل.</p><span class="btn">${icon('sim3d')}<span>ابدأ الجولة</span></span></div></a>
+  <section class="prs" id="prs" aria-label="اكتشف"></section>
+  ${card(KIDS, { cls: 'kids' })}
   <button class="btn hm-all" id="hmAll">${icon('menu')}<span>${lang() === 'ar' ? 'كل الأقسام' : 'Menu'}</span></button>`;
   $('#hmAll').onclick = (e) => { e.stopPropagation(); toggleNav(); };
   if (native() && !store.get('alSeen')) { $('.hm').insertAdjacentHTML('afterbegin', `<button type="button" class="hm-r" id="hmB"><span class="hm-i">${icon('bell')}</span><span class="hm-t"><b>نبّهني وقت الصلاة</b><small>وأضف الصلاة القادمة إلى شاشتك</small></span><span class="hm-g">${icon('next')}</span></button>`); $('#hmB').onclick = (e) => { e.stopPropagation(); openAlerts(); }; }
@@ -274,6 +280,11 @@ async function renderHome(view) {
     const hp = m.hijriParts(), ev = m.eventsFor(hp.m, hp.d), el = $('#homeAyyamT'); if (!el) return;
     const f = ev.exact[0], yy = (y) => y == null ? '' : y > 0 ? ` (${arNum(y)} هـ)` : ` (${arNum(-y)} ق.هـ)`; el.textContent = f ? f.t + yy(f.y) : m.storyOf(hp.m, hp.d).t;
   }).catch(() => {});
+  const box = $('#prs'), deal = () => {
+    const L = pick(5); box.innerHTML = `<div class="prs-r">${L.map((x, i) => card(x, { lazy: i > 0 })).join('')}</div><div class="prs-d" aria-hidden="true">${L.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>`;
+    const R = box.firstElementChild, D = box.lastElementChild.children; let f = 0; R.onscroll = () => { cancelAnimationFrame(f); f = requestAnimationFrame(() => { const w = R.firstElementChild.offsetWidth + 12, k = Math.max(0, Math.min(4, Math.round(Math.abs(R.scrollLeft) / w))); [...D].forEach((d, i) => d.classList.toggle('on', i === k)); }); }; markOffline();
+  };
+  deal(); const offTurn = onTurn(() => { if (box.isConnected) deal(); });
   let clock = null;
   import('./modules/times.js').then(m => {
     const paint = () => {
@@ -285,6 +296,7 @@ async function renderHome(view) {
     };
     paint(); clock = setInterval(paint, 20000);
   }).catch(() => {});
+  return offTurn;
 }
 // ---------- ما لا يعمل دون نت يخفت لونه ----------
 let dimSet = {};
@@ -323,7 +335,7 @@ export { toggleFocus };
 // ---------- الإقلاع ----------
 applySettings();
 document.documentElement.style.setProperty('--qscale', settings.quranSize / 100);
-renderNav();
+renderNav(); onTurn(renderNav);
 updateDate();
 $('#menuBtn').onclick = toggleNav;
 $('#navScrim').onclick = () => { closeNav(); closeSettings(); };
