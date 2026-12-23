@@ -161,7 +161,7 @@ function renderSettings() {
     <h3>خط العناوين</h3><select id="sHead">${opt(HEAD_FONTS, settings.headFont)}</select>
     <h3>${esc(t('quranFont'))}</h3><select id="sQuran">${opt(QURAN_FONTS, settings.quranFont)}</select>
     <p class="quran" id="fontPreview" style="font-size:26px;margin:.4em 0">ٱللَّهُ نُورُ ٱلسَّمَٰوَٰتِ وَٱلۡأَرۡضِۚ مَثَلُ نُورِهِۦ كَمِشۡكَوٰةٖ فِيهَا مِصۡبَاحٌۖ</p>
-    <p class="small muted">صفحات المصحف تُعرض دائماً بخط طبعة مجمع الملك فهد (QCF4) المطابق للمصحف الورقي.</p>
+    <p class="small muted">صفحات المصحف تُعرض دائماً بخط حفص العثماني من مجمع الملك فهد، وبترتيب صفحات مصحف المدينة.</p>
     <h3>حجم النص القرآني</h3><input type="range" id="sSize" min="80" max="160" step="5" value="${settings.quranSize}">
     <h3>حفظ نسختك</h3><p class="small muted">ملف فيه وردك وختمتك وعلاماتك وتقدّمك، تسترجعه في أي جهاز. بلا تسجيل دخول.</p>
     <div class="row"><button class="btn" id="sCopy">${icon('download')}<span>احفظ نسخة</span></button><button class="btn" id="sRs">${icon('refresh')}<span>استرجع نسخة</span></button></div>

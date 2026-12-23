@@ -66,9 +66,9 @@ export function needNet(name) { modal('لا يوجد نت', `<div class="pk"><sp
 const KIND = [['المحاكاة واستكشف مكة', /assets\/(models|env|data)\//], ['كتب الحديث', /data\/hadith\//], ['المتون', /data\/mutun\//], ['صور ركن الأطفال', /assets\/kids\//], ['الشرح الصوتي', /assets\/voice\//]];
 export async function usage() {
   const c = await open(), S = await sizeMap(), L = KIND.map(([n, re]) => ({ n, re, b: 0, k: 0 })); for (const r of await c?.keys() || []) { const x = L.find(l => l.re.test(r.url)); if (x) { const p = Object.keys(S).find(k => r.url.includes(k)); x.b += S[p] || 0; x.k++; } }
-  const f = globalThis.caches ? await caches.open('mishkat-mushaf-font').then(k => k.keys()).catch(() => []) : []; L.push({ n: 'خط المصحف', b: Math.round(f.length * 781000), k: f.length, font: 1 }); return L.filter(x => x.k);
+  return L.filter(x => x.k);
 }
-export async function remove(x) { if (x.font) return void await caches.delete('mishkat-mushaf-font'); const c = await open(); for (const r of await c?.keys() || []) if (x.re.test(r.url)) await c.delete(r); }
+export async function remove(x) { const c = await open(); for (const r of await c?.keys() || []) if (x.re.test(r.url)) await c.delete(r); }
 
 // ---------- حالة الاتصال ----------
 export const NET = {};                        // يحتاج النت دائماً

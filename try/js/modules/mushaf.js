@@ -1,7 +1,7 @@
 // =====================================================================
-//  المصحف الشريف — طبعة مجمع الملك فهد (مصحف المدينة 1441هـ، خطوط QCF4)
+//  المصحف الشريف — بترتيب صفحات مصحف المدينة وأسطره، وخط حفص العثماني من مجمع الملك فهد
 //  الصفحة تملأ الشاشة، وتمشي مع الإصبع كالورق، والضغط المطوّل على الآية يفتح أدواتها.
-//  الخطوط تُنزَّل إلى جهاز القارئ من مصدرها ولا نعيد توزيعها (رخصتها لا تسمح بذلك).
+//  الخط والنص المطابق له مرفقان مع التطبيق كما هما بلا تعديل، فيعمل بلا إنترنت.
 //  تفسير، أسباب نزول، ترجمات متعددة اللغات، ومشغل تلاوات.
 // =====================================================================
 import { CONFIG } from '../config.js';
@@ -12,12 +12,13 @@ import { SR, noSR, createReciter, tick } from '../core/recite.js';
 import { icon } from '../core/icons.js';
 import { wirdToday, markWird } from './khatma.js';
 import { report } from '../core/files.js';
-import { loadFont, fontWhy, mushafFontState, downloadMushafFont } from '../core/mfont.js';
+import { loadFont, words, SURAH_T, JUZ_T, FRAME } from '../core/mfont.js';
+import { encList, encSura, langName, CREDIT } from '../core/enc.js';
 
 // التفاسير العربية المتاحة (spa5k/tafsir_api) — الميسر محلي للعمل دون اتصال
 const TAFASIR = [
   ['muyassar', 'التفسير الميسر (مجمع الملك فهد)'],
-  ['ar-tafsir-al-mukhtasar', 'المختصر في التفسير'],
+  ['ar-tafsir-al-mukhtasar', 'المختصر في التفسير (مركز تفسير)'],
   ['ar-tafseer-al-saddi', 'تفسير السعدي'],
   ['ar-tafsir-ibn-kathir', 'تفسير ابن كثير'],
   ['ar-tafsir-al-tabari', 'تفسير الطبري'],
@@ -43,8 +44,9 @@ const TAFSIR_TR = [
 const ASBAB = 'en-asbab-al-nuzul-by-al-wahidi';
 
 export async function mount(view, ctx) {
-  const [meta, pages, pj, uth] = await Promise.all([Q.meta(), Q.pages(), Q.pagejuz(), Q.uthmani()]);
-  const st = Object.assign({ mode: 'page', skin: 'auto', fs: 28, tafsir: 'muyassar', tab: 'tafsir', trEd: langInfo().qt || 'eng-ummmuhammad', trLang: null, tafTr: langInfo().tf || 'en-tafsir-al-mukhtasar' }, store.get('mushafState', {}));
+  const [meta, pages, pj, uth, txt20, f0] = await Promise.all([Q.meta(), Q.pages(), Q.pagejuz(), Q.uthmani(), local('quran/hafs.json'), loadFont()]);
+  let fontOk = f0; const W20 = new Map(), wordsOf = (s, a) => { const k = `${s}:${a}`; if (!W20.has(k)) W20.set(k, words(txt20[s - 1][a - 1], k)); return W20.get(k); };
+  const st = Object.assign({ mode: 'page', skin: 'auto', fs: 28, tafsir: 'muyassar', tab: 'tafsir', trKey: null, tafTr: langInfo().tf || 'en-tafsir-al-mukhtasar' }, store.get('mushafState', {}));
   const saveSt = () => store.set('mushafState', st);
   let page = clamp(store.get('lastPage', 1), 1, 604);
   let sel = null; // {s, a}
@@ -91,14 +93,18 @@ export async function mount(view, ctx) {
   const firstOf = (n) => pages[n - 1].l.flatMap(l => l[1]).find(w => w[0] === 0);
   function pageEl(n, side) {
     const pg = pages[n - 1], el = document.createElement('div'); el.className = `mpage ${side}`; el.dataset.page = n;
-    const fk = firstOf(n), juz = pj[fk[2] - 1][fk[3] - 1][1];
-    el.innerHTML = `<div class="mhead"><span>${esc(SURAHS[fk[2] - 1])}</span><span>${esc(t('juz'))} ${arNum(juz)}</span></div><div class="mlines" style="font-family:'${pg.f}'"></div><div class="mfoot">${arNum(n)}</div>`;
+    const fk = firstOf(n), juz = pj[fk[2] - 1][fk[3] - 1][1], at = {};
+    el.innerHTML = `<div class="mhead"><span>${JUZ_T[juz - 1]}</span><span>${SURAH_T[fk[2] - 1]}</span></div><div class="mlines"></div><div class="mfoot">${arNum(n)}</div>`;
     const lines = el.querySelector('.mlines'), center = n <= 2; if (center) el.classList.add('open');
     pg.l.forEach(([ln, ws], idx) => {
       const d = document.createElement('div'); d.className = 'mline'; if (!center) d.style.gridRow = ln;
       const nextIsHeader = pg.l[idx + 1]?.[1]?.[0]?.[0] === 2;
-      if (center || ws.some(w => w[0] >= 2) || (nextIsHeader && ws.length < 8) || (idx === pg.l.length - 1 && ws.length < 6)) d.classList.add('center');
-      d.innerHTML = ws.map(w => w[0] === 2 ? `<span class="sh" style="font-family:QCF4_QBSML">${w[1]}</span>` : w[0] === 3 ? `<span class="bism" style="font-family:'${w[2]}'">${w[1]}</span>` : w[0] === 4 ? `<span style="font-family:'${w[2]}'">${w[1]}</span>` : `<span class="w${w[0] ? ' end' : ''}" data-k="${w[2]}:${w[3]}">${w[1]}</span>`).join('');
+      if (center || ws.some(w => w[0] === 2 || w[0] === 3) || (nextIsHeader && ws.length < 8) || (idx === pg.l.length - 1 && ws.length < 6)) d.classList.add('center');
+      d.innerHTML = ws.map(w => {
+        if (w[0] === 2) return `<span class="sh" role="heading" aria-level="2">${FRAME}<b>${SURAH_T[w[2] - 1]}</b></span>`;
+        if (w[0] === 3) return `<span class="bism">${esc(txt20[0][0])}</span>`; if (w[0] === 4) return '<span class="rub">۞</span>'; const k = `${w[2]}:${w[3]}`;
+        if (w[0] === 1) return `<span class="w end" data-k="${k}">${arNum(w[3])}</span>`; at[k] ??= 0; const x = wordsOf(w[2], w[3])[at[k]++]; return x ? `<span class="w" data-k="${k}">${esc(x)}</span>` : '';
+      }).join('');
       lines.appendChild(d);
     });
     return el;
@@ -120,42 +126,34 @@ export async function mount(view, ctx) {
       const [s, a] = k.split(':').map(Number);
       if (heads.has(s) && !seenS.has(s)) {
         seenS.add(s);
-        html += `<span class="shead">سورة ${esc(SURAHS[s - 1])}</span>`;
+        html += `<span class="shead">${fontOk ? SURAH_T[s - 1] : `سورة ${esc(SURAHS[s - 1])}`}</span>`;
         if (s !== 1 && s !== 9) html += `<span class="shead" style="border:0">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</span>`;
       }
-      html += `${uth[s - 1][a - 1].split(' ').map(w => `<span class="w" data-k="${k}">${esc(w)}</span>`).join(' ')} <span class="end"><u>﴿</u>${arNum(a)}<u>﴾</u></span> `;
+      const ws = fontOk ? wordsOf(s, a).filter(Boolean) : uth[s - 1][a - 1].split(' '); if (fontOk && txt20[s - 1][a - 1][0] === '۞') html += '<span class="rub">۞</span> ';
+      html += `${ws.map(w => `<span class="w" data-k="${k}">${esc(w)}</span>`).join(' ')} <span class="end">${fontOk ? arNum(a) : `﴿${arNum(a)}﴾`}</span> `;
     }
-    el.innerHTML = `<div class="mhead"><span>${esc(t('page'))} ${arNum(n)}</span><span></span></div><div class="mlines"><div class="ftext">${html}</div></div><div class="mfoot">${side === 'txt' ? '' : `<button class="mz-retry" data-retry>${icon('refresh')}<span>لم يصل خط المصحف الأصلي، أعد المحاولة</span></button>`}${arNum(n)}</div>`;
-    if (side !== 'txt') hafs();
+    el.innerHTML = `<div class="mhead"><span>${esc(t('page'))} ${arNum(n)}</span><span></span></div><div class="mlines"><div class="ftext">${html}</div></div><div class="mfoot">${side === 'txt' ? '' : `<button class="mz-retry" data-retry>${icon('refresh')}<span>لم يصل خط المصحف، أعد المحاولة</span></button>`}${arNum(n)}</div>`;
     return el;
   }
 
-  // النص البديل بخط المجمع العثماني إن أمكن
-  let hafsF = 0; const hafs = () => { if (hafsF++) return; new FontFace('KFGQPC Hafs', `url(${CONFIG.hafsFontUrl})`).load().then(f => { document.fonts.add(f); root.classList.add('hafs'); slots.forEach(s => $$('.fallback', s).forEach(fit)); mark(); }).catch(() => {}); };
-  async function build(n) {
-    const pg = pages[n - 1];
-    const fonts = new Set([pg.f]); if (pg.l.some(([, ws]) => ws.some(w => w[0] === 2))) fonts.add('QCF4_QBSML');
-    pg.l.forEach(([, ws]) => ws.forEach(w => { if (w[0] >= 3 && w[2]) fonts.add(w[2]); }));
-    const ok = (await Promise.all([...fonts].map(loadFont))).every(Boolean);
-    return ok;
-  }
-
-
   // أكبر خط يسعه عرض الشاشة وارتفاعها معاً؛ وفي الوضع العرضي على الجوال تُملأ بعرضها وتُمرَّر
+  // عرض السطر المعتاد ١٧ ضعفاً من حجم الخط: الأطول يُضمّ قليلاً والأقصر يُبسط قليلاً، والباقي فراغ متساوٍ بين الكلمات
+  const EM = 17, GAP = .2;
   function fit(el) {
     const L = el.querySelector('.mlines'); if (!L) return; const slot = el.parentElement;
     if (el.classList.contains('fallback')) { let f = Math.min(30, el.clientWidth / 13); const x = L.querySelector('.ftext'); do { x.style.fontSize = `${f}px`; f -= .7; } while (!land() && x.scrollHeight > L.clientHeight + 2 && f > 11); return; }
-    const W = el.clientWidth - 2 * (land() && !duo() ? Math.max(18, el.clientWidth * .05) : Math.max(9, el.clientWidth * .026)), H = slot.clientHeight - 58, open = el.classList.contains('open');
-    L.style.width = 'max-content'; L.style.fontSize = '20px'; let mx = 0; L.querySelectorAll(open ? '.mline' : '.mline:not(.center)').forEach(l => { let a = 0; for (const c of l.children) a += c.getBoundingClientRect().width; if (!l.querySelector('.sh')) mx = Math.max(mx, a); });
-    if (!mx) return; const long = land() && !duo(), fw = W / mx * 20; let fs = open ? Math.min(fw * .84, H / 15) : long ? fw : Math.min(fw, H / 15 / 1.56);
-    L.style.fontSize = `${fs}px`; L.style.width = `${open ? W : Math.min(W, mx / 20 * fs * 1.004)}px`; L.style.gridAutoRows = `${open ? fs * 2.15 : long ? fs * 1.95 : Math.min(H / 15, fs * 2.7)}px`;
+    const W = el.clientWidth - 2 * (land() && !duo() ? Math.max(18, el.clientWidth * .05) : Math.max(10, el.clientWidth * .03)), H = slot.clientHeight - 62, open = el.classList.contains('open'), long = land() && !duo(); if (W < 50) return;
+    const M = [...L.children].filter(l => !l.querySelector('.sh')); if (!el._em) { L.style.cssText = 'font-size:40px;width:max-content'; M.forEach(l => { l.style.cssText = `grid-row:${l.style.gridRow}`; let a = 0; for (const c of l.children) a += c.offsetWidth; l._n = a / 40 + GAP * (l.children.length - 1); }); el._em = Math.max(...M.map(l => l._n)); }
+    const em = open ? el._em * 1.12 : EM, fs = open ? Math.min(W / em, H / 16) : long ? W / em : Math.min(W / em, H / 15 / 1.62), lw = open ? Math.min(W, fs * em) : fs * em, rh = open ? fs * 2.05 : long ? fs * 2.05 : Math.min(H / 15, fs * 2.5);
+    L.style.cssText = `font-size:${fs}px;width:${lw}px;grid-auto-rows:${rh}px;--rh:${rh}px`;
+    for (const l of M) { const r = (open ? em : EM) / l._n; if (r > 1.6) l.classList.add('center'); const c = l.classList.contains('center'), sx = Math.min(c ? 1 : 1.08, Math.max(.87, r)), z = Math.min(1, r / .87); l.style.cssText = `grid-row:${l.style.gridRow};font-size:${z}em;width:${(100 / sx).toFixed(2)}%;transform:scaleX(${sx.toFixed(4)})`; }
   }
 
   // ---------- مسرح التقليب ----------
   const slots = new Map(); let cu = 0, prog = 0, raf = 0, rendering = 0;
   async function fill(u) {
     const sl = slots.get(u); if (!sl || sl._st) return; sl._st = 1; const ns = pagesOf(u).filter(n => n >= 1 && n <= 604);
-    const ok = (await Promise.all(ns.map(build))).every(Boolean); if (slots.get(u) !== sl) return;
+    const ok = fontOk ||= await loadFont(); if (slots.get(u) !== sl) return;
     sl.innerHTML = ''; ns.forEach((n, i) => sl.appendChild((ok ? pageEl : fallbackEl)(n, ns.length < 2 ? 'single' : i ? 'left' : 'right'))); sl.classList.remove('wait'); sl._st = ok ? 2 : 0; $$('.mpage', sl).forEach(fit); if (u === cu) { mark(); if (sl._ready) sl._ready(); }
   }
   function ensure() {
@@ -200,7 +198,7 @@ export async function mount(view, ctx) {
     textBox.innerHTML = ''; tMade.clear(); textBox.style.setProperty('--fs', st.fs + 'px'); for (let i = Math.max(1, n - 1); i <= Math.min(604, n + 2); i++) { tMade.add(i); textBox.append(textPage(i)); }
     textBox.scrollTop = $(`[data-page="${n}"]`, textBox)?.offsetTop - 64 || 0; mark();
   }
-  textBox.addEventListener('scroll', () => {
+  textBox.addEventListener('scroll', () => { if (textBox.hidden) return;
     const h = textBox.clientHeight, y = textBox.scrollTop, mn = Math.min(...tMade), mx = Math.max(...tMade); if (!tMade.size) return;
     if (y + h * 2 > textBox.scrollHeight && mx < 604) { tMade.add(mx + 1); textBox.append(textPage(mx + 1)); mark(); }
     if (y < h && mn > 1) { const b = textBox.scrollHeight; tMade.add(mn - 1); textBox.prepend(textPage(mn - 1)); textBox.scrollTop = y + textBox.scrollHeight - b; mark(); }
@@ -249,7 +247,7 @@ export async function mount(view, ctx) {
     if (!q.ax && e.type === 'pointerup') { if (!pop.hidden) { hidePop(); sel = null; mark(); return; } if (rc.on) return; chrome(); }
   };
   for (const el of [spread, textBox]) { el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', upEv); el.addEventListener('pointercancel', upEv); el.addEventListener('contextmenu', e => e.preventDefault()); }
-  spread.addEventListener('click', async (e) => { const b = e.target.closest('[data-retry]'); if (!b) return; b.disabled = true; b.querySelector('span').textContent = 'جارٍ التنزيل…'; for (const [, sl] of slots) sl._st = 0; const u = cu, ok = (await Promise.all(pagesOf(u).filter(n => n >= 1 && n <= 604).map(build))).every(Boolean); if (ok) ensure(); else if (b.isConnected) { b.disabled = false; b.querySelector('span').textContent = fontWhy.code === 'net' ? 'لم يصل الخط. تأكد من النت وأعد المحاولة' : 'متصفحك لم يقبل الخط. حدّث الجوال ثم أعد المحاولة'; } });
+  spread.addEventListener('click', async (e) => { const b = e.target.closest('[data-retry]'); if (!b) return; b.disabled = true; b.querySelector('span').textContent = 'جارٍ التنزيل…'; for (const [, sl] of slots) sl._st = 0; fontOk = await loadFont(); if (fontOk) { root.classList.add('hafs'); ensure(); } else if (b.isConnected) { b.disabled = false; b.querySelector('span').textContent = 'لم يصل الخط. تأكد من النت وأعد المحاولة'; } });
   const shade = $('#mzShade', view), openSheet = () => { $('#side', view).classList.add('open'); shade.hidden = false; }, closeSheet = () => { $('#side', view)?.classList.remove('open'); shade.hidden = true; }; shade.onclick = closeSheet;
 
   // ---------- اللوحة الجانبية: تفسير/ترجمة/أسباب نزول/تلاوة ----------
@@ -270,7 +268,7 @@ export async function mount(view, ctx) {
       <div class="row"><b>${esc(SURAHS[s - 1])}، الآية ${arNum(a)}</b><span class="spacer"></span>
         <button class="btn sm" id="sPrevA" aria-label="الآية السابقة">${icon('prev')}</button><button class="btn sm" id="sNextA" aria-label="الآية التالية">${icon('next')}</button>
         <button class="btn sm ghost sheet-x" id="sClose" aria-label="إغلاق">${icon('x')}</button></div>
-      <div class="ayah-box" style="margin:8px 0">${esc(uth[s - 1][a - 1])} ﴿${arNum(a)}﴾</div>
+      <div class="ayah-box" style="margin:8px 0">${fontOk ? `${esc(txt20[s - 1][a - 1])} ${arNum(a)}` : `${esc(uth[s - 1][a - 1])} ﴿${arNum(a)}﴾`}</div>
       <div class="row" style="margin-bottom:8px">
         <button class="btn sm primary" id="sPlay">${icon('play')}<span>${esc(t('play'))}</span></button>
         <button class="btn sm" id="sCopy">نسخ</button><button class="btn sm" id="sCard">بطاقة</button>
@@ -298,20 +296,17 @@ export async function mount(view, ctx) {
       if (st.tab === 'tafsir') {
         body.innerHTML = `<select id="tfSel">${TAFASIR.map(([id, n]) => `<option value="${id}" ${id === st.tafsir ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><div class="tafsir-text" id="tfTxt" style="margin-top:10px"></div>`;
         $('#tfSel', body).onchange = e => { st.tafsir = e.target.value; saveSt(); renderSide(); };
-        const txt = st.tafsir === 'muyassar' ? (await Q.muyassar())[s - 1][a - 1] : await Q.tafsir(st.tafsir, s, a);
-        $('#tfTxt', body).textContent = txt || 'لا يوجد نص لهذه الآية في هذا التفسير.';
+        const ek = { muyassar: 'arabic_moyassar', 'ar-tafsir-al-mukhtasar': 'arabic_mokhtasar' }[st.tafsir], en = ek && await encSura(ek, s).catch(() => null);
+        const txt = en ? en[a - 1].t : st.tafsir === 'muyassar' ? (await Q.muyassar())[s - 1][a - 1] : await Q.tafsir(st.tafsir, s, a); if (!body.isConnected) return;
+        $('#tfTxt', body).textContent = txt || 'لا يوجد نص لهذه الآية في هذا التفسير.'; if (ek && en) $('#tfTxt', body).insertAdjacentHTML('afterend', `<p class="small muted">الناشر: ${st.tafsir === 'muyassar' ? 'مجمع الملك فهد لطباعة المصحف الشريف' : 'مركز تفسير للدراسات القرآنية'}. المصدر: ${CREDIT}</p>`);
       } else if (st.tab === 'tr') {
-        const cat = await local('quran/translations.json');
-        const langs = Object.keys(cat).sort();
-        const curLang = st.trLang || Object.entries(cat).find(([, v]) => v.some(e => e.id === st.trEd))?.[0] || 'English';
-        body.innerHTML = `<div class="row"><select id="trL" style="flex:1">${langs.map(l => `<option ${l === curLang ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
-          <select id="trE" style="flex:1">${cat[curLang].map(e => `<option value="${esc(e.id)}" ${e.id === st.trEd ? 'selected' : ''}>${esc(e.by)}</option>`).join('')}</select></div>
-          <div class="tafsir-text" id="trTxt" style="margin-top:10px"></div><p class="small muted">${Object.values(cat).flat().length}+ ترجمة بـ ${langs.length} لغة.</p>`;
-        $('#trL', body).onchange = e => { st.trLang = e.target.value; st.trEd = cat[e.target.value][0].id; saveSt(); renderSide(); };
-        $('#trE', body).onchange = e => { st.trEd = e.target.value; saveSt(); renderSide(); };
-        const ed = cat[curLang].find(e => e.id === st.trEd) || cat[curLang][0];
-        const tr = await Q.translation(ed.id, s);
-        const el = $('#trTxt', body); el.dir = ed.dir === 'rtl' ? 'rtl' : 'ltr'; el.textContent = tr[a - 1] || '';
+        const all = await encList(), by = {}; for (const x of all) (by[x.iso] ||= []).push(x); const code = langInfo().code, ed = all.find(x => x.key === st.trKey) || by[code]?.[0] || all[0];
+        const langs = Object.keys(by).map(c => [c, langName(c)]).sort((x, y) => x[1].localeCompare(y[1], 'ar'));
+        body.innerHTML = `<div class="row"><select id="trL" style="flex:1" aria-label="اللغة">${langs.map(([c, n]) => `<option value="${esc(c)}" ${c === ed.iso ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+          <select id="trE" style="flex:1" aria-label="الترجمة">${by[ed.iso].map(e => `<option value="${esc(e.key)}" ${e === ed ? 'selected' : ''}>${esc(e.title)}</option>`).join('')}</select></div>
+          <div class="tafsir-text" id="trTxt" style="margin-top:10px"><span class="spinner"></span></div><div class="tafsir-text small muted" id="trN"></div><p class="small muted">${esc(ed.by)} الإصدار <bdi>${esc(ed.v)}</bdi>. المصدر: ${CREDIT}</p>`;
+        const pick = (k) => { st.trKey = k; saveSt(); renderSide(); }; $('#trL', body).onchange = e => pick(by[e.target.value][0].key); $('#trE', body).onchange = e => pick(e.target.value);
+        const x = (await encSura(ed.key, s, ed.v))[a - 1], el = $('#trTxt', body), fn = $('#trN', body); if (!el) return; el.dir = fn.dir = ed.dir === 'rtl' ? 'rtl' : 'ltr'; el.classList.toggle('ltr', ed.dir !== 'rtl'); el.textContent = x?.t || ''; fn.textContent = x?.n || '';
       } else if (st.tab === 'asbab') {
         // أولاً: «أسباب نزول القرآن» للواحدي بالعربية (نص OpenITI) — ثم الترجمة الإنجليزية إن لم يرد شيء
         const AR = await local('quran/asbab-ar.json').catch(() => ({}));
@@ -334,8 +329,8 @@ export async function mount(view, ctx) {
       } else if (st.tab === 'tafTr') {
         body.innerHTML = `<select id="ttSel">${TAFSIR_TR.map(([id, n]) => `<option value="${id}" ${id === st.tafTr ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><div class="tafsir-text" id="ttTxt" style="margin-top:10px"></div>`;
         $('#ttSel', body).onchange = e => { st.tafTr = e.target.value; saveSt(); renderSide(); };
-        const txt = await Q.tafsir(st.tafTr, s, a);
-        const el = $('#ttTxt', body);
+        const mk = /^([a-z]+)-mokhtasar$/.exec(st.tafTr), en = mk && await encSura(`${mk[1]}_mokhtasar`, s).catch(() => null), txt = en ? en[a - 1].t : await Q.tafsir(st.tafTr, s, a);
+        const el = $('#ttTxt', body); if (!el) return; if (en) el.insertAdjacentHTML('afterend', `<p class="small muted">المختصر في تفسير القرآن الكريم، مركز تفسير. المصدر: ${CREDIT}</p>`);
         const rtl = /^(ur|persian|fa)/.test(st.tafTr);
         el.dir = rtl ? 'rtl' : 'ltr'; el.classList.toggle('ltr', !rtl); el.textContent = txt || '—';
       } else if (st.tab === 'listen') {
@@ -506,15 +501,14 @@ export async function mount(view, ctx) {
     $('#mzr', m.el).onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; const [s, a] = b.dataset.k.split(':').map(Number); m.close(); sel = { s, a }; goto(pj[s - 1][a - 1][0]); };
   }
   const skin = () => { root.dataset.skin = st.skin === 'auto' ? (document.documentElement.dataset.theme === 'layl' ? 'night' : 'paper') : st.skin; };
-  async function opts() {
-    const f = await mushafFontState(), m = modal('خيارات العرض', `<h4>لون الصفحة</h4><div class="mz-skins">${[['paper', 'ورقي'], ['white', 'أبيض'], ['night', 'ليلي']].map(([k, n]) => `<button data-s="${k}" class="sk-${k}">${n}</button>`).join('')}</div>
+  function opts() {
+    const m = modal('خيارات العرض', `<h4>لون الصفحة</h4><div class="mz-skins">${[['paper', 'ورقي'], ['white', 'أبيض'], ['night', 'ليلي']].map(([k, n]) => `<button data-s="${k}" class="sk-${k}">${n}</button>`).join('')}</div>
       <h4>طريقة القراءة</h4><div class="seg" id="mzM"><button data-m="page">صفحات المصحف</button><button data-m="text">خط كبير</button></div><label class="mt-size big" id="mzF"><span>أ</span><input type="range" min="20" max="48" value="${st.fs}" aria-label="حجم الخط"><b>أ</b></label>
       <h4>القارئ</h4><select id="mRec">${P.reciters.map(r => `<option value="${r.id}" ${r.id === P.currentReciter() ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
-      <h4>القراءة بدون نت</h4><div id="mzD">${f.have >= f.all ? `<p class="ok-l">${icon('check')} خط المصحف محمّل على جهازك.</p>` : `<p class="small muted">حمّل خط مصحف المدينة مرة واحدة (٣٦ ميجا) لتظهر كل الصفحات بدون نت.</p><button class="btn primary" id="mzDl">${icon('download')}<span>حمّل خط المصحف</span></button>`}</div>`);
+      <p class="ok-l">${icon('check')} المصحف كله يعمل بدون نت.</p><p class="small muted">الخط: حفص العثماني، الإصدار ٢٠، مجمع الملك فهد لطباعة المصحف الشريف. الخط والنص من ${CREDIT}</p>`);
     m.body.insertAdjacentHTML('beforeend', '<button class="btn block" id="mzRep">بلّغ عن خطأ في المصحف</button>'); $('#mzRep', m.el).onclick = () => report(`المصحف، صفحة ${arNum(page)}`);
     const pt = () => { $$('[data-s]', m.el).forEach(b => b.classList.toggle('on', b.dataset.s === root.dataset.skin)); $$('[data-m]', m.el).forEach(b => b.classList.toggle('on', b.dataset.m === st.mode)); $('#mzF', m.el).hidden = st.mode !== 'text'; }; pt();
-    m.body.addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s) { st.skin = b.dataset.s; saveSt(); skin(); pt(); } if (b.dataset.m) { setMode(b.dataset.m); pt(); }
-      if (b.id === 'mzDl') { const D = $('#mzD', m.el); D.innerHTML = '<div class="dl-bar"><i></i></div><p class="small muted">جارٍ التحميل… <b>٠٪</b></p>'; try { await downloadMushafFont(k => { const i = D.querySelector('i'); if (i) { i.style.width = `${k * 100}%`; D.querySelector('b').textContent = `${arNum(Math.round(k * 100))}٪`; } }); D.innerHTML = `<p class="ok-l">${icon('check')} تمّ. المصحف يعمل الآن بدون نت.</p>`; } catch { D.innerHTML = '<p>انقطع التحميل. ما نزل محفوظ، وأعد فتح هذه النافذة لتكمل من حيث وقفت.</p>'; } } });
+    m.body.addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s) { st.skin = b.dataset.s; saveSt(); skin(); pt(); } if (b.dataset.m) { setMode(b.dataset.m); pt(); } });
     $('#mzF input', m.el).oninput = (e) => { st.fs = +e.target.value; saveSt(); textBox.style.setProperty('--fs', st.fs + 'px'); }; $('#mRec', m.el).onchange = (e) => P.setReciter(e.target.value);
   }
   $('#mGoto', view).onclick = $('#mIndex', view).onclick = index; $('#mFind', view).onclick = find; $('#mMore', view).onclick = opts; $('#mBm', view).onclick = () => { const f = firstOf(page); addBm(f[2], f[3]); }; $('#mMode', view).onclick = () => setMode(st.mode === 'text' ? 'page' : 'text');
@@ -526,7 +520,7 @@ export async function mount(view, ctx) {
   let lw = 0, lh = 0; const ro = new ResizeObserver(() => { const w = root.clientWidth, h = spread.clientHeight; if (Math.abs(w - lw) < 2 && Math.abs(h - lh) < 2) return; const first = !lw; lw = w; lh = h; root.classList.toggle('land', land()); root.classList.toggle('duo', duo()); if (first || st.mode === 'text') return; const k = [...slots.keys()].length && unitOf(page) === cu; if (k) { slots.forEach(s => $$('.mpage', s).forEach(fit)); mark(); } else render(0); place(); });
   root.classList.toggle('land', land()); root.classList.toggle('duo', duo()); ro.observe(spread);
 
-  skin(); setMode(st.mode); await render(0); renderSide(); if (sel) mark();
+  root.classList.toggle('hafs', !!fontOk); skin(); setMode(st.mode); await render(0); renderSide(); if (sel) mark();
   if (!store.get('mzHint')) { store.set('mzHint', 1); toast('اسحب لتقلب الصفحة، واضغط مطوّلاً على الآية لأدواتها', 5000); }
   setTimeout(() => { if (document.body.contains(root) && !rc.on) chrome(false); }, 3200);
   if (ctx.arg === 'recite' && SR) enterRecite();

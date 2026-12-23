@@ -54,11 +54,6 @@ export const Q = {
   pages: () => local('quran/mushaf-pages.json'),
   muyassar: () => local('quran/tafsir-muyassar.json'),
   async ayah(s, a) { const u = await Q.uthmani(); return u[s - 1]?.[a - 1] ?? ''; },
-  /** ترجمة سورة كاملة من fawazahmed0 */
-  async translation(edition, s) {
-    const d = await remote(`${CONFIG.translationBase}${edition}/${s}.min.json`).catch(() => remote(`${CONFIG.translationBase}${edition}/${s}.json`));
-    return (d.chapter || []).map(v => v.text);
-  },
   /** تفسير آية من spa5k/tafsir_api */
   async tafsir(slug, s, a) {
     const d = await remote(`${CONFIG.tafsirBase}${slug}/${s}/${a}.json`);

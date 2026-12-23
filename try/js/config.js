@@ -10,14 +10,9 @@ export const CONFIG = {
   // رقم واتساب استقبال البلاغات (ظاهر للمستخدمين)
   whatsapp: '966503921798',
 
-  // خطوط مصحف المدينة (QCF4 – مجمع الملك فهد 1441هـ) تُحمَّل من CDN ولا تُعاد استضافتها
-  // احتراماً لترخيص الخطوط (الاستخدام لعرض القرآن فقط).
-  mushafFontBase: ['https://cdn.jsdelivr.net/npm/quran-qcf4@1.1.0/fonts-woff2/', 'https://unpkg.com/quran-qcf4@1.1.0/fonts-woff2/', 'https://fastly.jsdelivr.net/npm/quran-qcf4@1.1.0/fonts-woff2/'],
-  // خط الرسم العثماني (حفص) لعرض النصوص خارج صفحات المصحف
+  // خط حفص العثماني الأقدم: خيار في الإعدادات للنصوص خارج صفحات المصحف
   hafsFontUrl: 'https://cdn.jsdelivr.net/npm/kfgqpc-uthmanic-script-hafs-regular@1.0.0/arabic.otf',
 
-  // ترجمات معاني القرآن (+400 ترجمة بأكثر من 90 لغة)
-  translationBase: 'https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/',
   // التفاسير وأسباب النزول وترجمات المختصر في التفسير
   tafsirBase: 'https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/',
 

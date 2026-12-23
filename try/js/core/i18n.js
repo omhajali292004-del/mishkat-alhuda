@@ -5,21 +5,21 @@
 
 export const LANGS = [
   // code, native name, dir, Quran translation edition (fawazahmed0), tafsir translation (spa5k)
-  { code: 'ar', name: 'العربية',     dir: 'rtl', qt: null,                         tf: null },
-  { code: 'en', name: 'English',     dir: 'ltr', qt: 'eng-ummmuhammad',            tf: 'en-tafsir-al-mukhtasar' },
-  { code: 'fr', name: 'Français',    dir: 'ltr', qt: 'fra-muhammadhamidul',        tf: 'french-mokhtasar' },
-  { code: 'es', name: 'Español',     dir: 'ltr', qt: 'spa-muhammadisagarc',        tf: null },
-  { code: 'tr', name: 'Türkçe',      dir: 'ltr', qt: 'tur-diyanetisleri',          tf: 'turkish-mokhtasar' },
-  { code: 'ur', name: 'اردو',        dir: 'rtl', qt: 'urd-fatehmuhammadja',        tf: 'ur-tafsir-as-saadi-urdu' },
-  { code: 'id', name: 'Indonesia',   dir: 'ltr', qt: 'ind-indonesianislam',        tf: 'indonesian-mokhtasar' },
-  { code: 'ms', name: 'Melayu',      dir: 'ltr', qt: 'msa-abdullahmuhamma',       tf: null },
-  { code: 'fa', name: 'فارسی',       dir: 'rtl', qt: 'fas-hussainansarian',        tf: 'persian-mokhtasar' },
-  { code: 'ru', name: 'Русский',     dir: 'ltr', qt: 'rus-elmirkuliev',            tf: 'russian-mokhtasar' },
-  { code: 'bn', name: 'বাংলা',        dir: 'ltr', qt: 'ben-muhiuddinkhan',          tf: 'bengali-mokhtasar' },
-  { code: 'ha', name: 'Hausa',       dir: 'ltr', qt: 'hau-abubakarmahmoud',      tf: null },
-  { code: 'sw', name: 'Kiswahili',   dir: 'ltr', qt: 'swa-alimuhsinalbarw',      tf: null },
-  { code: 'de', name: 'Deutsch',     dir: 'ltr', qt: 'deu-frankbubenheima',       tf: null },
-  { code: 'pt', name: 'Português',   dir: 'ltr', qt: 'por-samirelhayek',           tf: null },
+  { code: 'ar', name: 'العربية',     dir: 'rtl', tf: null },
+  { code: 'en', name: 'English',     dir: 'ltr', tf: 'en-tafsir-al-mukhtasar' },
+  { code: 'fr', name: 'Français',    dir: 'ltr', tf: 'french-mokhtasar' },
+  { code: 'es', name: 'Español',     dir: 'ltr', tf: null },
+  { code: 'tr', name: 'Türkçe',      dir: 'ltr', tf: 'turkish-mokhtasar' },
+  { code: 'ur', name: 'اردو',        dir: 'rtl', tf: 'ur-tafsir-as-saadi-urdu' },
+  { code: 'id', name: 'Indonesia',   dir: 'ltr', tf: 'indonesian-mokhtasar' },
+  { code: 'ms', name: 'Melayu',      dir: 'ltr', tf: null },
+  { code: 'fa', name: 'فارسی',       dir: 'rtl', tf: 'persian-mokhtasar' },
+  { code: 'ru', name: 'Русский',     dir: 'ltr', tf: 'russian-mokhtasar' },
+  { code: 'bn', name: 'বাংলা',        dir: 'ltr', tf: 'bengali-mokhtasar' },
+  { code: 'ha', name: 'Hausa',       dir: 'ltr', tf: null },
+  { code: 'sw', name: 'Kiswahili',   dir: 'ltr', tf: null },
+  { code: 'de', name: 'Deutsch',     dir: 'ltr', tf: null },
+  { code: 'pt', name: 'Português',   dir: 'ltr', tf: null },
 ];
 
 const KEYS = [

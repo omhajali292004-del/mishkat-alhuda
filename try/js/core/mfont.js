@@ -1,62 +1,35 @@
 // =====================================================================
-//  خط مصحف المدينة: يُنزَّل من مصدره إلى جهاز القارئ ويُحفظ فيه.
-//  يتأكد من سلامة الملف قبل استعماله، وإن تعذّر مصدر جرّب غيره، وإن رفض المتصفح
-//  صيغته المضغوطة فكّها وأعطاه الخط نفسه بصيغته العادية.
+//  خط المصحف: «حفص العثماني» الإصدار ٢٠ من مجمع الملك فهد، مرفق مع التطبيق كما هو بلا تعديل،
+//  فيعمل المصحف كله بلا إنترنت. رخصته: استعمال ونسخ وتوزيع مجاني، بلا بيع ولا تعديل (assets/fonts/LICENSES.txt).
 // =====================================================================
-import { CONFIG } from '../config.js';
-
-const CACHE = 'mishkat-mushaf-font', file = (n) => `${n}${n.endsWith('QBSML') ? '' : '_W'}.woff2`, key = (n) => CONFIG.mushafFontBase[0] + file(n);
-export const mushafFonts = ['QCF4_QBSML', ...Array.from({ length: 47 }, (_, i) => `QCF4_Hafs_${String(i + 1).padStart(2, '0')}`)];
-/** آخر سبب للتعذّر: net (لم يصل الملف) أو face (رفضه المتصفح) */
-export const fontWhy = { code: '' };
-
-// ملف woff2 كامل: توقيعه وطوله المكتوب في أوله
-const whole = (b) => { if (!b || b.byteLength < 48) return false; const d = new DataView(b); return d.getUint32(0) === 0x774F4632 && d.getUint32(8) === b.byteLength; };
-const box = () => (globalThis.caches ? caches.open(CACHE).catch(() => null) : Promise.resolve(null));
-async function pull(url, opt = {}) {   // يتوقف إن انقطع وصول البيانات ٩ ثوانٍ
-  const ac = new AbortController(); let tm = setTimeout(() => ac.abort(), 9000); const beat = () => { clearTimeout(tm); tm = setTimeout(() => ac.abort(), 9000); };
-  try {
-    const r = await fetch(url, { signal: ac.signal, credentials: 'omit', ...opt }); if (!r.ok) throw new Error(`HTTP ${r.status}`); beat();
-    if (!r.body?.getReader) return await r.arrayBuffer(); const rd = r.body.getReader(), L = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; beat(); L.push(value); n += value.length; }
-    const o = new Uint8Array(n); let k = 0; for (const x of L) { o.set(x, k); k += x.length; } return o.buffer;
-  } finally { clearTimeout(tm); }
+const at = (x) => new URL(`../../assets/fonts/hafs-20.${x}`, import.meta.url).href;
+let job = null;
+/** يحمّل الخط ويضيفه إلى الصفحة. يعيد true إن صار جاهزاً */
+export function loadFont() {
+  return job ||= (async () => {
+    for (const [x, f] of [['woff2', 'woff2'], ['ttf', 'truetype']]) try { document.fonts.add(await new FontFace('Hafs', `url(${at(x)}) format('${f}')`).load()); return true; } catch { /* الصيغة التالية */ }
+    job = null; return false;
+  })();
 }
-/** بايتات الخط: من الجهاز إن كانت سليمة، وإلا من المصادر بالترتيب */
-export async function fontBytes(name) {
-  const c = await box(), hit = await c?.match(key(name)).catch(() => null);
-  if (hit) { const b = await hit.arrayBuffer().catch(() => null); if (whole(b)) return b; await c.delete(key(name)).catch(() => {}); }
-  for (const opt of [{}, { cache: 'reload' }]) for (const base of CONFIG.mushafFontBase) {
-    const b = await pull(base + file(name), opt).catch(() => null); if (!whole(b)) continue;
-    c?.put(key(name), new Response(b.slice(0), { headers: { 'content-type': 'font/woff2' } })).catch(() => {}); return b;
-  }
-  fontWhy.code = 'net'; throw new Error('net');
+// الخطوط القديمة (٣٦ ميجا) لم تعد مستعملة: تُحذف من جهاز القارئ
+globalThis.caches?.delete('mishkat-mushaf-font').catch(() => {});
+
+// ---------- كلمات الآية كما ترد في أسطر المصحف ----------
+const JOIN = { '15:7': 0, '27:20': 3, '36:22': 0 };   // «لو ما» و«ما لي»: مقطعان في ترتيب الأسطر وكلمة واحدة في النص
+/** مقاطع الآية بترتيب الصفحة؛ والمقطع الفارغ موصول بما قبله */
+export function words(text, k) {
+  const w = text.replace(/^۞\u00a0?/, '').split(' '), z = w.length - 1; if (w[z].endsWith('۩')) { w[z] = w[z].slice(0, -1); w.push('۩'); }
+  if (k in JOIN) w.splice(JOIN[k] + 1, 0, ''); return w;
 }
 
-// ---------- الخط نفسه بلا ضغط، وبالجداول اللازمة للعرض وحدها ----------
-const pad = (n) => (n + 3) & ~3;
-function plain(u8, id = 'Mushaf') {
-  const d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), n = d.getUint16(4), T = {}; for (let i = 0; i < n; i++) { const o = 12 + i * 16, t = String.fromCharCode(...u8.subarray(o, o + 4)); T[t] = u8.slice(d.getUint32(o + 8), d.getUint32(o + 8) + d.getUint32(o + 12)); }
-  const K = {}; for (const t of ['cmap', 'glyf', 'head', 'hhea', 'hmtx', 'loca', 'maxp', 'OS/2']) { if (!T[t]) throw new Error(t); K[t] = T[t]; }
-  const put = (t, f) => f(new DataView(K[t].buffer)); put('maxp', v => { v.setUint16(14, 2); v.setUint16(20, 0); v.setUint16(24, 0); }); put('OS/2', v => v.setUint16(8, 0)); put('head', v => { v.setUint32(8, 0); v.setUint16(16, 3); v.setUint16(48, 2); });
-  const post = K.post = new Uint8Array(32); new DataView(post.buffer).setUint32(0, 0x00030000);
-  const S = [[1, id], [2, 'Regular'], [3, id], [4, id], [5, 'Version 1.0'], [6, id]], sl = S.reduce((a, x) => a + x[1].length * 2, 0), nm = K.name = new Uint8Array(6 + 12 * S.length + sl), nv = new DataView(nm.buffer); nv.setUint16(2, S.length); nv.setUint16(4, 6 + 12 * S.length); let so = 0;
-  S.forEach(([id, s], i) => { const o = 6 + i * 12; nv.setUint16(o, 3); nv.setUint16(o + 2, 1); nv.setUint16(o + 4, 0x409); nv.setUint16(o + 6, id); nv.setUint16(o + 8, s.length * 2); nv.setUint16(o + 10, so); for (let k = 0; k < s.length; k++) nv.setUint16(6 + 12 * S.length + so + k * 2, s.charCodeAt(k)); so += s.length * 2; });
-  const L = Object.keys(K).sort(), m = L.length, lg = Math.floor(Math.log2(m)), o = new Uint8Array(12 + m * 16 + L.reduce((a, t) => a + pad(K[t].length), 0)), v = new DataView(o.buffer); v.setUint32(0, 0x00010000); v.setUint16(4, m); v.setUint16(6, 16 << lg); v.setUint16(8, lg); v.setUint16(10, m * 16 - (16 << lg));
-  const sum = (a, b) => { let s = 0; for (let i = a; i < b; i += 4) s = (s + v.getUint32(i)) >>> 0; return s; }; let p = 12 + m * 16, hp = 0; L.forEach((t, i) => { const e = 12 + i * 16; o.set(K[t], p); if (t === 'head') hp = p; for (let k = 0; k < 4; k++) o[e + k] = t.charCodeAt(k); v.setUint32(e + 4, sum(p, p + pad(K[t].length))); v.setUint32(e + 8, p); v.setUint32(e + 12, K[t].length); p += pad(K[t].length); });
-  v.setUint32(hp + 8, (0xB1B0AFBA - sum(0, o.length)) >>> 0); return o.buffer;
-}
-const face = (name, src) => Promise.race([new FontFace(name, src).load(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 12000))]);
-const loads = new Map();
-/** يحمّل خطاً ويضيفه إلى الصفحة. يعيد true إن صار جاهزاً */
-export function loadFont(name) {
-  if (!loads.has(name)) loads.set(name, (async () => {
-    const b = await fontBytes(name); let f = null;
-    for (const go of [() => face(name, b.slice(0)), async () => face(name, plain(await (await import('../../vendor/woff2/decompress.js')).default(b.slice(0)), name)), () => face(name, `url(${key(name)}) format('woff2')`)]) { try { f = await go(); break; } catch { /* الطريقة التالية */ } }
-    if (!f) { fontWhy.code = 'face'; throw new Error('face'); } document.fonts.add(f); fontWhy.code = ''; return true;
-  })().catch(() => { loads.delete(name); return false; }));
-  return loads.get(name);
-}
-/** خط المصحف كله على الجهاز: للقراءة دون إنترنت */
-export async function mushafFontState() { try { const c = await caches.open(CACHE), k = await c.keys(); return { have: k.length, all: mushafFonts.length }; } catch { return { have: 0, all: mushafFonts.length }; } }
-export async function downloadMushafFont(onStep) { let n = 0; for (const f of mushafFonts) { await fontBytes(f); onStep?.(++n / mushafFonts.length); } }
-export const _test = { plain, whole };
+const suk = (s) => s.replace(/ْ/g, 'ۡ');
+export const SURAH_T = suk('الفَاتِحَةِ البَقَرَةِ آلِ_عِمْرَانَ النِّسَاءِ المَائِدَةِ الأَنْعَامِ الأَعْرَافِ الأَنفَالِ التَّوْبَةِ يُونُسَ هُودٍ يُوسُفَ الرَّعْدِ إِبْرَاهِيمَ الحِجْرِ النَّحْلِ الإِسْرَاءِ الكَهْفِ مَرْيَمَ طه الأَنبِيَاءِ الحَجِّ المُؤْمِنُونَ النُّورِ الفُرْقَانِ الشُّعَرَاءِ النَّمْلِ القَصَصِ العَنكَبُوتِ الرُّومِ لُقْمَانَ السَّجْدَةِ الأَحْزَابِ سَبَإٍ فَاطِرٍ يسٓ الصَّافَّاتِ صٓ الزُّمَرِ غَافِرٍ فُصِّلَتْ الشُّورَىٰ الزُّخْرُفِ الدُّخَانِ الجَاثِيَةِ الأَحْقَافِ مُحَمَّدٍ الفَتْحِ الحُجُرَاتِ قٓ الذَّارِيَاتِ الطُّورِ النَّجْمِ القَمَرِ الرَّحْمَٰنِ الوَاقِعَةِ الحَدِيدِ المُجَادِلَةِ الحَشْرِ المُمْتَحَنَةِ الصَّفِّ الجُمُعَةِ المُنَافِقُونَ التَّغَابُنِ الطَّلَاقِ التَّحْرِيمِ المُلْكِ القَلَمِ الحَاقَّةِ المَعَارِجِ نُوحٍ الجِنِّ المُزَّمِّلِ المُدَّثِّرِ القِيَامَةِ الإِنسَانِ المُرْسَلَاتِ النَّبَإِ النَّازِعَاتِ عَبَسَ التَّكْوِيرِ الانفِطَارِ المُطَفِّفِينَ الانشِقَاقِ البُرُوجِ الطَّارِقِ الأَعْلَىٰ الغَاشِيَةِ الفَجْرِ البَلَدِ الشَّمْسِ اللَّيْلِ الضُّحَىٰ الشَّرْحِ التِّينِ العَلَقِ القَدْرِ البَيِّنَةِ الزَّلْزَلَةِ العَادِيَاتِ القَارِعَةِ التَّكَاثُرِ العَصْرِ الهُمَزَةِ الفِيلِ قُرَيْشٍ المَاعُونِ الكَوْثَرِ الكَافِرُونَ النَّصْرِ المَسَدِ الإِخْلَاصِ الفَلَقِ النَّاسِ').split(' ').map(x => `سُورَةُ ${x.replace('_', ' ')}`);
+const U = ['الأَوَّلُ', 'الثَّانِي', 'الثَّالِثُ', 'الرَّابِعُ', 'الخَامِسُ', 'السَّادِسُ', 'السَّابِعُ', 'الثَّامِنُ', 'التَّاسِعُ', 'العَاشِرُ'], fat = (x) => x.replace(/ُ$/, 'َ').replace(/ي$/, 'يَ');
+export const JUZ_T = Array.from({ length: 30 }, (_, i) => { const n = i + 1, u = n % 10 - 1, one = u ? U[u] : 'الحَادِي'; return suk(`الجُزْءُ ${n <= 10 ? U[i] : n < 20 ? `${fat(one)} عَشَرَ` : n === 20 ? 'العِشْرُونَ' : n === 30 ? 'الثَّلَاثُونَ' : `${one} وَالعِشْرُونَ`}`); });
+
+// ---------- إطار اسم السورة: زخرفة من رسمنا ----------
+const leaf = 'M0 0C6-9 18-12 30-6 22-4 19 3 10 5 6 6 2 4 0 0Z', petal = 'M0-7C7-13 7-22 0-29-7-22-7-13 0-7Z';
+const side = `<g>${[0, 90, 180, 270].map(r => `<path class="g" d="${petal}" transform="rotate(${r})"/><path class="v" d="${petal}" transform="rotate(${r + 45}) scale(.84)"/>`).join('')}<circle r="7.5" class="g"/><circle r="3" class="p"/>
+  ${[[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([x, y]) => `<g transform="scale(${x} ${y})"><path class="l" d="M0 34C14 41 26 38 34 28 40 20 50 18 60 26"/><path class="v" d="${leaf}" transform="translate(33 29) rotate(-8) scale(.95)"/><path class="v" d="${leaf}" transform="translate(30 31) rotate(-118) scale(.5)"/><path class="g" d="${leaf}" transform="translate(12 38) rotate(-34) scale(.55)"/><path class="v" d="${leaf}" transform="translate(6 36.5) rotate(4) scale(.42)"/></g>`).join('')}
+  <path class="g" d="M66 0C60-8 52-8 45 0 52 8 60 8 66 0Z"/><path class="g" d="M-66 0C-60-8-52-8-45 0-52 8-60 8-66 0Z"/></g>`;
+export const FRAME = `<svg class="sh-f" viewBox="0 0 860 104" aria-hidden="true"><rect class="b" x="2" y="2" width="856" height="100" rx="3"/><rect class="n" x="8" y="8" width="844" height="88"/><svg x="10" y="10" width="146" height="84" viewBox="-73 -42 146 84">${side}</svg><svg x="704" y="10" width="146" height="84" viewBox="-73 -42 146 84">${side}</svg><path class="c" d="M206 10H654C668 10 668 24 684 28 698 32 706 42 710 52 706 62 698 72 684 76 668 80 668 94 654 94H206C192 94 192 80 176 76 162 72 154 62 150 52 154 42 162 32 176 28 192 24 192 10 206 10Z"/><path class="n" d="M210 17H650C660 18 664 29 680 34 692 38 698 45 701 52 698 59 692 66 680 70 664 75 660 86 650 87H210C200 86 196 75 180 70 168 66 162 59 159 52 162 45 168 38 180 34 196 29 200 18 210 17Z"/></svg>`;
