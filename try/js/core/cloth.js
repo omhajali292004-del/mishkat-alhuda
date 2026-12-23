@@ -2,14 +2,12 @@
 //  الثوب المتحرك: يفكّ ملف الحركة المسجّلة (مركّبات أساسية + تنبؤ من الجيران + ترميز نطاقي)
 //  ويُخرج لكل حركة نسيجاً فيه موضع كل رأس واتجاهه وظلّه في كل إطار. يعمل في عامل خلفي أو مباشرة.
 // =====================================================================
-/** يفك الملف. يعيد {head, clip(name)}؛ وclip تُخرج {name, nf, W, H, data: Uint32Array, t: Float32Array} */
-export function openCloth(buf) {
+export function unpack(buf) {
   const dv = new DataView(buf), hl = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl))), { nf, nv, nq, K, D, S, MS } = H; let o = 8 + hl;
   const sec = (T, n) => { const by = n * T.BYTES_PER_ELEMENT, a = new T(buf.slice(o, o + by)); o += by + (-by & 3); return a; };
   const F = sec(Uint16Array, nq * 4), uv = sec(Int16Array, nv * 2), fl = sec(Uint8Array, nv), mean = sec(Int16Array, nv * 4), tt = sec(Float32Array, nf), CS = sec(Float32Array, K), C = sec(Int16Array, nf * K), rc = new Uint8Array(buf, o, H.rc);
   const ix = []; for (let i = 0; i < nq; i++) { const a = F[i * 4], b = F[i * 4 + 1], c = F[i * 4 + 2], d = F[i * 4 + 3]; ix.push(a, b, c); if (d !== c) ix.push(a, c, d); }
-  const pos = new Float32Array(nv * 3), UV = new Float32Array(nv * 2), flag = new Uint8Array(nv * 4); for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = mean[i * 4 + k] * MS; UV[i * 2] = uv[i * 2] / 8192; UV[i * 2 + 1] = uv[i * 2 + 1] / 8192; flag[i * 4] = fl[i] & 1 ? 255 : 0; flag[i * 4 + 1] = fl[i] & 2 ? 255 : 0; }
-  const index = new Uint16Array(ix), head = { nv, index, pos, uv: UV, flag, clips: H.marks.map(m => ({ name: m[0], n: m[2], T: m[3] })) };
+  const index = new Uint16Array(ix);
   // جيران كل رأس السابقون له
   const pre = Array.from({ length: nv }, () => []); for (let i = 0; i < nq; i++) for (let a = 0; a < 4; a++) { const u = F[i * 4 + a], v = F[i * 4 + (a + 3) % 4]; if (u === v) continue; const hi = Math.max(u, v), lo = Math.min(u, v); if (!pre[hi].includes(lo)) pre[hi].push(lo); }
   const st = new Int32Array(nv + 1); for (let i = 0; i < nv; i++) st[i + 1] = st[i] + pre[i].length; const id = new Int32Array(st[nv]); for (let i = 0; i < nv; i++) id.set(pre[i], st[i]);
@@ -30,9 +28,16 @@ export function openCloth(buf) {
   }
   // جيران كل رأس كلهم (لتنعيم أثر التقريب)
   const al = Array.from({ length: nv }, () => []); for (let i = 0; i < nv; i++) for (const u of pre[i]) { al[i].push(u); al[u].push(i); } const as = new Int32Array(nv + 1); for (let i = 0; i < nv; i++) as[i + 1] = as[i] + al[i].length; const ai = new Int32Array(as[nv]); for (let i = 0; i < nv; i++) ai.set(al[i], as[i]);
-  const Y = new Float32Array(nv * 3), relax = (src, st4, dst, w) => { for (let i = 0; i < nv; i++) { const a = as[i], b = as[i + 1], n = b - a || 1; let x = 0, y = 0, z = 0; for (let j = a; j < b; j++) { const c = ai[j] * st4; x += src[c]; y += src[c + 1]; z += src[c + 2]; } const c = i * st4, d = i * 3; dst[d] = src[c] + (x / n - src[c]) * w; dst[d + 1] = src[c + 1] + (y / n - src[c + 1]) * w; dst[d + 2] = src[c + 2] + (z / n - src[c + 2]) * w; } }, Y2 = new Float32Array(nv * 3);
+  const relax = (src, st4, dst, w) => { for (let i = 0; i < nv; i++) { const a = as[i], b = as[i + 1], n = b - a || 1; let x = 0, y = 0, z = 0; for (let j = a; j < b; j++) { const c = ai[j] * st4; x += src[c]; y += src[c + 1]; z += src[c + 2]; } const c = i * st4, d = i * 3; dst[d] = src[c] + (x / n - src[c]) * w; dst[d + 1] = src[c + 1] + (y / n - src[c + 1]) * w; dst[d + 2] = src[c + 2] + (z / n - src[c + 2]) * w; } };
+  return { H, F, index, uv, fl, mean, tt, CS, C, B, as, ai, relax, sec, skip: () => { o += H.rc + (-H.rc & 3); } };
+}
+/** يفك الملف. يعيد {head, clip(name)}؛ وclip تُخرج {name, nf, W, H, data: Uint32Array, t: Float32Array} */
+export function openCloth(buf) {
+  const { H, index, uv, fl, mean, tt, CS, C, B, relax } = unpack(buf), { nv, K, S, MS } = H;
+  const pos = new Float32Array(nv * 3), UV = new Float32Array(nv * 2), flag = new Uint8Array(nv * 4); for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = mean[i * 4 + k] * MS; UV[i * 2] = uv[i * 2] / 8192; UV[i * 2 + 1] = uv[i * 2 + 1] / 8192; flag[i * 4] = fl[i] & 1 ? 255 : 0; flag[i * 4 + 1] = fl[i] & 2 ? 255 : 0; }
+  const head = { nv, index, pos, uv: UV, flag, clips: H.marks.map(m => ({ name: m[0], n: m[2], T: m[3] })) };
   // ---------- الإطارات ----------
-  const NT = index.length, X = new Float32Array(nv * 4), N = new Float32Array(nv * 3), WD = 1024;
+  const NT = index.length, X = new Float32Array(nv * 4), N = new Float32Array(nv * 3), Y = new Float32Array(nv * 3), Y2 = new Float32Array(nv * 3), WD = 1024;
   const BX = [-1.1, 2.2, -.05, 1.9, -1.6, 2.6];   // المدى: س، ص، ع
   const clip = (nm) => {
     const [name, a, n, T] = H.marks.find(m => m[0] === nm);

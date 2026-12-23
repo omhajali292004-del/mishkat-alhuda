@@ -106,9 +106,10 @@ const CLOTHES = ['Izar', 'Rida', 'RidaIdtiba', 'Sandals', 'Thobe', 'Taqiyah', ..
 //  حركات Mixamo (ممثلون حقيقيون) مُعاد توجيهها إلى هيكل الشخص
 //  البيانات: assets/data/mixamo.json من tools/blender/extract_mixamo.py
 // ---------------------------------------------------------------------
-let MIX = null;
-export function setMixamo(d) { MIX = d; }
-export const hasMixamo = (n) => !!MIX?.[n];
+let MX_ = null;
+export const MIX = () => MX_;
+export function setMixamo(d) { MX_ = d; }
+export const hasMixamo = (n) => !!MX_?.[n];
 const _Y = new THREE.Vector3(0, 1, 0);
 const _BAX = new THREE.Vector3(0, 0, -1), _I = new THREE.Quaternion();
 const _FLIP = new THREE.Quaternion().setFromAxisAngle(_Y, Math.PI);   // Mixamo يواجه +Z والشخص يواجه -Z
@@ -220,7 +221,7 @@ export class Person {
 
   /** مقطع من حركة Mixamo: G = دوران عالمي نسبي لكل عظمة، يُصحَّح باختلاف وضع الراحة (T-pose مقابل اليدين للأسفل). */
   mixClip(name, { norm = true, loop = true } = {}) {
-    const d = MIX?.[name]; if (!d) return null;
+    const d = MX_?.[name]; if (!d) return null;
     const key = 'mix_' + name;
     if (this.clips.has(key)) return this.clips.get(key);
     const n = d.n, dur = norm ? 1 : n / d.fps, times = [], tr = {}, hp = [];
@@ -338,7 +339,7 @@ export class Person {
   }
 
   /** طول الدورة الكاملة (خطوتان) بالمتر — قِيس بأقل انزلاق للقدم أثناء ملامسة الأرض في مقطع المشي. */
-  strideLength() { return (this._stride = MIX?.walk1 ? 1.45 : 1.35); }
+  strideLength() { return (this._stride = MX_?.walk1 ? 1.45 : 1.35); }
 
   update(dt) {
     this.mixer.update(dt);

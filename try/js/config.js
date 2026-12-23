@@ -12,7 +12,7 @@ export const CONFIG = {
 
   // خطوط مصحف المدينة (QCF4 – مجمع الملك فهد 1441هـ) تُحمَّل من CDN ولا تُعاد استضافتها
   // احتراماً لترخيص الخطوط (الاستخدام لعرض القرآن فقط).
-  mushafFontBase: 'https://cdn.jsdelivr.net/npm/quran-qcf4@1.1.0/fonts-woff2/',
+  mushafFontBase: ['https://cdn.jsdelivr.net/npm/quran-qcf4@1.1.0/fonts-woff2/', 'https://unpkg.com/quran-qcf4@1.1.0/fonts-woff2/', 'https://fastly.jsdelivr.net/npm/quran-qcf4@1.1.0/fonts-woff2/'],
   // خط الرسم العثماني (حفص) لعرض النصوص خارج صفحات المصحف
   hafsFontUrl: 'https://cdn.jsdelivr.net/npm/kfgqpc-uthmanic-script-hafs-regular@1.0.0/arabic.otf',
 

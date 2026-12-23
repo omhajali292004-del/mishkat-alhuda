@@ -1,15 +1,13 @@
 // =====================================================================
-//  محاكاة الوضوء: مَيضأة رخامية بإضاءة مخبوزة، وشخص واقعي يغسل كل عضو بماء جارٍ،
-//  والبلل يظهر على الموضع المغسول بقدر ما بلغه الغسل.
+//  محاكاة الوضوء: مَيضأة رخامية بإضاءة مخبوزة، وشخص واقعي يغسل كل عضو،
+//  والماء يجري عند أخذ الغرفة فقط ثم يقف، والبلل يظهر بقدر ما بلغه الغسل.
 // =====================================================================
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { Human, track } from './sim3d-human.js';
-import { arNum } from '../core/util.js';
+import { Human } from './sim3d-human.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const mirV = (v) => [-v[0], v[1], v[2]], mir = (h) => { const o = { ...h }; for (const k of ['c', 'w', 'f', 'p', 'e']) if (o[k]) o[k] = mirV(o[k]); return o; };
 export const OUT = V3(0, .992, -.64), WATER_Y = -.108;   // فوهة الصنبور وسطح القناة
 
 // ---------------------------------------------------------------------
@@ -74,82 +72,38 @@ class Sound {   // خرير الماء: ضجيج مرشّح يتغيّر مع م
 }
 
 // ---------------------------------------------------------------------
-//  وضعيات الوضوء
+//  الخطوات. الحركة نفسها مخبوزة في moves.bin (انظر sim3d-moves.js)
 // ---------------------------------------------------------------------
-const LR = { a: [.17, .08, -.36], f: [.12, 0, -1], k: [.12, 1, -.6] }, LL = { a: [-.17, .08, -.36], f: [-.12, 0, -1], k: [-.12, 1, -.6] };
-const KNEE = { c: [.175, .665, -.25], f: [-.10, -.16, -1], p: [0, -1, .16], s: 'soft', e: [1, -.25, .5] };
-const SIT = { hips: [0, .53, .1], hipsR: [0, 0, 0], spine: [-.22, 0, 0], neck: [-.22, 0, 0], legR: LR, legL: LL, R: KNEE, L: mir(KNEE), first: 'R' };
-const LEAN = { spine: [-.56, 0, 0], neck: [-.20, 0, 0] };
-const osc = (t, w, a) => Math.sin(t * w) * a;
-// كفّان متجاورتان تحت الماء
-const under = (g, t, s, lift = 0) => ({ c: [s * .046, .80 + lift + osc(t, 7, .004), -.632], f: [-s * .30, .04, -1], p: [-s * .30, 1, .05], s: 'cup', e: [s * .9, -1, .3] });
-// دلك الكف بالكف: اليسرى مبسوطة لأعلى واليمنى فوقها
-const rubL = (g, t) => ({ c: [-.012, .79, -.60], f: [.80, .10, -.62], p: [0, 1, .1], s: 'flat', e: [-.9, -1, .3] });
-const rubR = (g, t) => ({ c: [-.004 + osc(t, 10, .020), .797, -.604 + osc(t, 10, -.026)], f: [-.72, .02, -.72], p: [0, -1, -.05], s: 'soft', e: [.9, -.9, .3] });
-// تخليل: باطن كف على ظهر الأخرى والأصابع بين الأصابع
-const laceTop = (g, t, s) => ({ c: [s * .010, .824 , -.612 + osc(t, 9, .016)], f: [-s * .20, -.16, -1], p: [0, -1, .12], s: 'lace', e: [s, -.7, .3] });
-const laceLow = (g, t, s) => ({ c: [s * .002, .752, -.60], f: [-s * .12, -.10, -1], p: [0, -1, .1], s: 'open', e: [s * .9, -1, .3] });
-// حمل الماء إلى الوجه
-const H = (g, v) => g.pt('head', v), D = (g, v) => g.dir('head', v);
-const carryR = (g) => ({ c: H(g, [.014, 1.618, -.196]), f: D(g, [-1, .30, .16]), p: D(g, [.10, .55, .83]), s: 'cup', e: [1, -.55, .25] });
-const noseR = (g) => ({ c: H(g, [.012, 1.644, -.206]), f: D(g, [-1, .32, .18]), p: D(g, [.08, .50, .86]), s: 'cup', e: [1, -.55, .25] });
-const blowL = (g, t) => ({ ...g.byTip('L', 2, H(g, [.013, 1.666 + osc(t, 11, .002), -.170]), D(g, [.34, .74, .58]), D(g, [.10, -.62, .78]), 'nose', [-1, -.7, .2]) });
-const waitL = { c: [-.13, .82, -.50], f: [.35, .05, -1], p: [.35, 1, 0], s: 'soft', e: [-1, -.8, .3] };
-// غسل الوجه: من منابت الشعر إلى الذقن
-const faceAt = (g, s, k, t) => { const y = lerp(1.752, 1.612, k), x = lerp(.034, .060, ss(.25, .8, k)) - .022 * ss(.8, 1, k), z = lerp(-.160, -.136, ss(.2, .75, k)) - .004; return { c: H(g, [s * x, y, z]), f: D(g, [-s * .34, 1, lerp(.24, .02, k)]), p: D(g, [-s * lerp(.18, .66, ss(.2, .8, k)), lerp(-.12, .14, k), 1]), s: 'soft', e: [s * 1, -.75, .15] }; };
-// الذراع الممدودة للغسل، والأخرى تدلكها
-const armOut = (s, t, tw) => ({ c: [-s * .018, .835, -.632], f: [-s * .46, .13, -1], p: [s * lerp(0, .5, tw), lerp(1, -.75, tw), lerp(.1, .3, tw)], s: 'soft', e: [s * .8, -1, .1] });
-const rubArm = (g, o, u, side) => { const s = o === 'R' ? 1 : -1, n = [[0, 1, .15], [-s * .3, -1, .1]][side]; const h = g.onArm(o, u, n, 'wrap', side ? -s : s, .034); return { ...h, e: [-s * 1, -.8, .3] }; };
-// مسح الرأس: زاوية حول الجمجمة من مقدّمها (٠) إلى القفا (١)
-const headAt = (g, s, k) => { const a = lerp(.42, 3.62, k), r = lerp(lerp(.106, .090, ss(.4, 1.4, a)), .108, ss(1.6, 3, a)) + .004, x = .050; return { c: H(g, [s * x, 1.735 + Math.sin(a) * r * .985, -.055 - Math.cos(a) * r]), f: D(g, [-s, Math.sin(a) * .30, -Math.cos(a) * .30]), p: D(g, [-s * .42, -Math.sin(a), Math.cos(a)]), s: [[.16, .22, .14, .02], [.16, .22, .14, 0], [.18, .24, .14, -.02], [.2, .26, .16, -.02], [.0, .1, .1, .1]], e: [s, lerp(-.35, .1, k), .25] }; };
-const earAt = (g, s, k, t) => g.byTip(s > 0 ? 'R' : 'L', 2, H(g, [s * (.084 - .005 * k), 1.690 + osc(t, 4.6, .005), -.052 + osc(t + .34, 4.6, .005)]), D(g, [-s * .10, .88, .46]), D(g, [-s * .98, -.08, .04]), 'ear', [s, -.45, -.1]);
-// القدم تحت الماء
-const footLeg = (s) => ({ a: [s * .050, .290, -.500], f: [-s * .06, -.34, -1], k: [s * .62, 1, -.30], t: .10 });
-const FOOT = (s) => ({ hips: [0, .535, .075], hipsR: [-.36, 0, 0], spine: [-1.18, -s * .10, 0], neck: [.10, 0, 0], ['leg' + (s > 0 ? 'R' : 'L')]: footLeg(s) });
-const toesRub = (g, s, t) => { const o = s > 0 ? 'R' : 'L', k = .5 + .5 * Math.sin(t * 2.1), T = g.pt('toes' + o, [s * lerp(.172, .235, k), .040, -.175]); return g.byTip('L', 5, T, [.14, -1, .32], [.10, .26, 1], 'pinky', [-1, .15, .15]); };   // بخنصر اليد اليسرى
-const heelRub = (g, s, t) => { const o = s > 0 ? 'R' : 'L', k = .5 + .5 * Math.sin(t * 3.2), c = g.pt('foot' + o, [s * .152, lerp(.082, .118, k), lerp(.018, -.030, k)]); return { c, f: g.dir('foot' + o, [s * .22, -1, .42]), p: g.dir('foot' + o, [s, -.05, .10]), s: 'wrap', e: [-s, -.15, .45] }; };   // باطن العقب باليد المقابلة
-const topRub = (g, s, t, by) => { const o = s > 0 ? 'R' : 'L', k = .5 + .5 * Math.sin(t * 3.4), c = g.pt('foot' + o, [s * .200, lerp(.084, .112, k), lerp(-.078, -.012, k)]); return { c, f: g.dir('foot' + o, [-by * .72, -.42, -.55]), p: g.dir('foot' + o, [0, -1, .28]), s: 'wrap', e: [by * 1, -.2, .4] }; };
-const soleRub = (g, s, t) => { const o = s > 0 ? 'R' : 'L', k = .5 + .5 * Math.sin(t * 3.0), c = g.pt('foot' + o, [s * .200, -.002, lerp(-.115, .02, k)]); return { c, f: g.dir('foot' + o, [s * .9, .05, -.4]), p: g.dir('foot' + o, [0, 1, 0]), s: 'soft', e: [-s, -.3, .4] }; };
-const TAP = { c: [.010, 1.066, -.872], f: [-.16, -.36, -1], p: [0, -1, .36], s: 'hold', e: [1, -.6, .3] };
-const TAP2 = { ...TAP, f: [-.62, -.36, -.84], p: [-.10, -1, .36] };
-
-// يكرّر مقطعاً ثلاث مرات
-const rep = (n, dur, f) => { const o = []; for (let i = 0; i < n; i++) for (const [t, p] of f(i)) o.push([i * dur + t, p]); return o; };
 const NTH = ['الأولى', 'الثانية', 'الثالثة'];
-
-const KEYS = {
-  niyyah: [[0, SIT], [2.2, { ...SIT, neck: [-.16, 0, 0] }], [3.2, { spine: [-.70, -.06, 0], neck: [.02, -.02, 0], R: TAP }], [3.5, { R: TAP }], [4.1, { R: TAP2 }], [4.4, { R: TAP2 }], [5.6, { ...LEAN, R: (g, t) => under(g, t, 1), L: (g, t) => under(g, t, -1) }]],
-  hands: rep(3, 3.6, () => [[0, { ...LEAN, first: 'L', R: (g, t) => under(g, t, 1), L: (g, t) => under(g, t, -1) }], [.55, { R: (g, t) => under(g, t, 1), L: (g, t) => under(g, t, -1) }], [1.0, { R: rubR, L: rubL }], [1.8, { R: rubR, L: rubL }], [2.15, { R: (g, t) => laceTop(g, t, 1), L: (g, t) => laceLow(g, t, -1) }], [2.7, { R: (g, t) => laceTop(g, t, 1), L: (g, t) => laceLow(g, t, -1) }], [3.0, { R: (g, t) => laceLow(g, t, 1), L: (g, t) => laceTop(g, t, -1) }], [3.4, { R: (g, t) => laceLow(g, t, 1), L: (g, t) => laceTop(g, t, -1) }]]),
-  mouth: rep(3, 4.6, () => [[0, { ...LEAN, R: (g, t) => under(g, t, .6), L: waitL }], [.6, { R: (g, t) => under(g, t, .6) }], [1.4, { spine: [-.40, 0, 0], neck: [-.30, 0, 0], R: carryR }], [2.1, { neck: [-.34, 0, 0], R: carryR }], [2.5, { neck: [-.26, 0, 0], R: noseR }], [2.9, { neck: [-.26, 0, 0], R: noseR, L: waitL }], [3.4, { spine: [-.52, 0, 0], neck: [-.46, 0, 0], R: (g, t) => ({ ...under(g, t, 1), c: [.12, .80, -.50] }), L: blowL }], [4.0, { L: blowL }]]),
-  face: rep(3, 4.0, () => [[0, { ...LEAN, R: (g, t) => under(g, t, 1), L: (g, t) => under(g, t, -1) }], [.6, { R: (g, t) => under(g, t, 1), L: (g, t) => under(g, t, -1) }], [1.35, { spine: [-.46, 0, 0], neck: [-.36, 0, 0], R: (g, t) => faceAt(g, 1, 0, t), L: (g, t) => faceAt(g, -1, 0, t) }], [2.0, { R: (g, t) => faceAt(g, 1, .5, t), L: (g, t) => faceAt(g, -1, .5, t) }], [2.6, { R: (g, t) => faceAt(g, 1, 1, t), L: (g, t) => faceAt(g, -1, 1, t) }], [2.95, { neck: [-.40, 0, 0], R: (g, t) => faceAt(g, 1, .55, t), L: (g, t) => faceAt(g, -1, .55, t) }], [3.4, { R: (g, t) => faceAt(g, 1, 1, t), L: (g, t) => faceAt(g, -1, 1, t) }]]),
-  head: [[0, { ...LEAN, R: (g, t) => under(g, t, 1), L: (g, t) => under(g, t, -1) }], [.9, { R: (g, t) => under(g, t, 1), L: (g, t) => under(g, t, -1) }], [2.0, { spine: [-.26, 0, 0], neck: [-.34, 0, 0], R: (g) => headAt(g, 1, 0), L: (g) => headAt(g, -1, 0) }], [2.9, { neck: [-.42, 0, 0], R: (g) => headAt(g, 1, .5), L: (g) => headAt(g, -1, .5) }], [3.8, { neck: [-.46, 0, 0], R: (g) => headAt(g, 1, 1), L: (g) => headAt(g, -1, 1) }], [4.1, { R: (g) => headAt(g, 1, 1), L: (g) => headAt(g, -1, 1) }], [5.0, { neck: [-.40, 0, 0], R: (g) => headAt(g, 1, .5), L: (g) => headAt(g, -1, .5) }], [5.9, { neck: [-.30, 0, 0], R: (g) => headAt(g, 1, 0), L: (g) => headAt(g, -1, 0) }]],
-  ears: [[0, { ...SIT, spine: [-.24, 0, 0], neck: [-.26, 0, 0], R: (g) => headAt(g, 1, .12), L: (g) => headAt(g, -1, .12) }], [1.0, { neck: [-.20, 0, 0], R: (g, t) => earAt(g, 1, 1, t), L: (g, t) => earAt(g, -1, 1, t) }], [4.2, { R: (g, t) => earAt(g, 1, 1, t), L: (g, t) => earAt(g, -1, 1, t) }]],
-  dhikr: [[0, { ...LEAN, R: { ...KNEE }, L: mir(KNEE) }], [1.0, { spine: [-.70, -.06, 0], neck: [.02, 0, 0], R: TAP2 }], [1.3, { R: TAP2 }], [1.9, { R: TAP }], [2.2, { R: TAP }], [3.6, { spine: [-.16, 0, 0], neck: [-.06, 0, 0], R: KNEE, L: mir(KNEE) }], [8, { neck: [-.04, 0, 0] }]],
-};
-const armKeys = (s) => { const w = s > 0 ? 'R' : 'L', o = s > 0 ? 'L' : 'R', K = (tw, u, side) => ({ [w]: (g, t) => armOut(s, t, tw), [o]: (g) => rubArm(g, w, u, side), first: w }); return rep(3, 4.2, () => [[0, { ...LEAN, spine: [-.58, s * .10, 0], neck: [-.24, -s * .10, 0], [w]: (g, t) => armOut(s, t, 0), [o]: (g, t) => under(g, t, -s * 1.2), first: w }], [.6, K(0, -.30, 0)], [1.7, K(0, .98, 0)], [2.0, K(.25, 1.10, 0)], [2.4, K(.8, 1.02, 1)], [3.5, K(1, -.20, 1)], [3.8, K(1, -.28, 1)]]); };
-KEYS.armR = armKeys(1); KEYS.armL = armKeys(-1);
-const footKeys = (s) => { const w = s > 0 ? 'R' : 'L', o = s > 0 ? 'L' : 'R', a = { ...FOOT(s), first: w }, top = (h) => (g, t) => topRub(g, s, t, h === 'R' ? 1 : -1), heel = { [o]: (g, t) => heelRub(g, s, t), [w]: top(w) }, toes = { L: (g, t) => toesRub(g, s, t), R: top('R') };
-  return [[0, { ...a, ...heel }], ...rep(3, 4.0, () => [[0, heel], [1.5, heel], [2.0, toes], [3.6, toes]])]; };
-KEYS.footR = footKeys(1); KEYS.footL = footKeys(-1);
-
-export const WUDU = [
-  { id: 'niyyah', t: 'النية والتسمية', d: 'ينوي بقلبه رفع الحدث دون أن يتلفّظ بالنية، ثم يسمّي الله، ويفتح الماء بقدر الحاجة بلا إسراف.', say: 'بِسْمِ اللَّهِ', note: 'محل النية القلب. ومن نسي التسمية فوضوؤه صحيح.', dur: 6 },
-  { id: 'hands', n: 3, per: 3.6, reg: 'hands', t: 'غسل الكفين ثلاثاً', d: 'يغسل كفيه إلى الرسغين ثلاث مرات، ويدلكهما، ويخلّل بين الأصابع.', note: 'الواجب في أعضاء الوضوء غسلة واحدة تعمّ العضو، والثلاث سنّة.' },
-  { id: 'mouth', n: 3, per: 4.6, t: 'المضمضة والاستنشاق', d: 'يأخذ الماء بكفه اليمنى فيتمضمض ويستنشق من غرفة واحدة، ثم يستنثر بيده اليسرى، يفعل ذلك ثلاثاً.', note: 'يبالغ في الاستنشاق إلا أن يكون صائماً.' },
-  { id: 'face', n: 3, per: 4.0, reg: 'face', t: 'غسل الوجه ثلاثاً', d: 'يغسل وجهه كله ثلاثاً: من منابت شعر الرأس إلى أسفل الذقن، ومن الأذن إلى الأذن، ويخلّل لحيته إن كانت كثيفة.', note: 'الموضع المضيء هو حدّ الوجه الواجب غسله.' },
-  { id: 'armR', n: 3, per: 4.2, reg: 'foreR', t: 'غسل اليد اليمنى إلى المرفق', d: 'يغسل يده اليمنى ثلاثاً، من أطراف الأصابع حتى يُدخل المرفق في الغسل، ويدلكها.', note: 'الكف داخلة في غسل اليد هنا، ولا يكفي غسلها أول الوضوء.' },
-  { id: 'armL', n: 3, per: 4.2, reg: 'foreL', t: 'غسل اليد اليسرى إلى المرفق', d: 'ثم يغسل يده اليسرى كذلك ثلاثاً، من أطراف الأصابع إلى المرفق.' },
-  { id: 'head', reg: 'head', t: 'مسح الرأس', d: 'يبلّ يديه ثم يمسح رأسه مرة واحدة: يبدأ بمقدّم رأسه إلى قفاه، ثم يردّهما إلى الموضع الذي بدأ منه.', dur: 6.6, note: 'الرأس يُمسح ولا يُغسل، ومرة واحدة لا ثلاثاً.' },
-  { id: 'ears', reg: 'ears', t: 'مسح الأذنين', d: 'يمسح أذنيه مرة واحدة مع الرأس: يُدخل سبّابتيه في أذنيه، ويمسح ظاهرهما بإبهاميه.', dur: 4.6 },
-  { id: 'footR', n: 3, per: 4.0, reg: 'footR', t: 'غسل الرجل اليمنى إلى الكعبين', d: 'يغسل رجله اليمنى ثلاثاً مع الكعبين، ويخلّل بين أصابعها بخنصره، ويتعاهد عقبه.', note: 'قال ﷺ: «ويلٌ للأعقاب من النار» (متفق عليه)، فلا يترك موضعاً لم يصبه الماء.' },
-  { id: 'footL', n: 3, per: 4.0, reg: 'footL', t: 'غسل الرجل اليسرى إلى الكعبين', d: 'ثم يغسل رجله اليسرى كذلك ثلاثاً، وبها يتم الوضوء مرتّباً متوالياً.' },
-  { id: 'dhikr', t: 'الذكر بعد الوضوء', d: 'يغلق الماء ثم يقول الذكر الوارد، فمن قاله فُتحت له أبواب الجنة الثمانية يدخل من أيها شاء.', say: 'أَشْهَدُ أَنْ لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، وَأَشْهَدُ أَنَّ مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ', dur: 8, note: 'رواه مسلم.' },
-];
+const CLIP = { niyyah: ['niyyah'], hands: ['hands'], mouth: ['mouth'], face: ['face'], armR: ['arm'], armL: ['arm', true], head: ['head'], ears: ['ears'], footR: ['footR'], footL: ['footL', true], mash: ['mash'], rules: ['dhikr'], dhikr: ['dhikr'] };
+const DHIKR = 'أَشْهَدُ أَنْ لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، وَأَشْهَدُ أَنَّ مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ';
+const MASH = (n, f) => ({ id: 'mash', reg: 'mash', t: `المسح على ${n}`, d: f ? `تبلّ يديها، ثم تضع أصابعها مفرّجة على أصابع رجليها، وتمرّها على ظاهر ${n} إلى أول الساق مرة واحدة: اليمنى باليمنى، واليسرى باليسرى.` : `يبلّ يديه، ثم يضع أصابعه مفرّجة على أصابع رجليه، ويمرّها على ظاهر ${n} إلى أول الساق مرة واحدة: اليمنى باليمنى، واليسرى باليسرى.`, note: 'لا يُمسح أسفل القدم ولا عقبها. قال علي رضي الله عنه: «لو كان الدين بالرأي لكان أسفل الخف أولى بالمسح من أعلاه، وقد رأيت رسول الله ﷺ يمسح على ظاهر خفيه» (رواه أبو داود).' });
+const RULES = (n, sock) => ({ id: 'rules', t: `متى يصحّ المسح على ${n}؟`, d: `يصحّ بأربعة شروط: أن يُلبسا على طهارة كاملة بالماء، وأن يكونا طاهرين ساترين للقدم مع الكعبين، وأن يكون المسح في الحدث الأصغر لا في الجنابة، وأن يكون في مدّته: يوم وليلة للمقيم، وثلاثة أيام بلياليها للمسافر.`, note: `تبدأ المدة من أول مسح بعد الحدث. ويبطل المسح إذا تمّت المدة، أو خُلعا، أو وجب الغسل.${sock ? ' والمسح على الجورب الساتر أفتى به جماعة من الصحابة ومن بعدهم.' : ''}` });
+/** نصوص الخطوات. f: للمرأة، feet: bare | khuff | sock */
+export function wuduSteps(f = false, feet = 'bare') {
+  const g = (m, w) => (f ? w : m), N = feet === 'khuff' ? 'الخفين' : 'الجوربين';
+  return [
+    { id: 'niyyah', t: 'النية والتسمية', d: g('ينوي بقلبه رفع الحدث دون أن يتلفّظ بالنية، ثم يسمّي الله، ويفتح الماء عند كل غرفة ثم يوقفه.', 'تنوي بقلبها رفع الحدث دون أن تتلفّظ بالنية، ثم تسمّي الله، وتفتح الماء عند كل غرفة ثم توقفه.'), say: 'بِسْمِ اللَّهِ', note: 'كان النبي ﷺ يتوضأ بالمُدّ، وهو ملء الكفين المعتدلتين (متفق عليه). فلا تترك الماء يجري وأنت تدلك.' },
+    { id: 'hands', n: 3, reg: 'hands', t: 'غسل الكفين ثلاثاً', d: g('يغسل كفيه إلى الرسغين ثلاث مرات، ويدلكهما، ويخلّل بين الأصابع.', 'تغسل كفيها إلى الرسغين ثلاث مرات، وتدلكهما، وتخلّل بين الأصابع، وتزيل ما يمنع وصول الماء كطلاء الأظافر.'), note: 'الواجب في أعضاء الوضوء غسلة واحدة تعمّ العضو، والثلاث سنّة.' },
+    { id: 'mouth', n: 3, t: 'المضمضة والاستنشاق', d: g('يأخذ الماء بكفه اليمنى فيتمضمض ويستنشق من غرفة واحدة، ثم يستنثر بيده اليسرى، يفعل ذلك ثلاثاً.', 'تأخذ الماء بكفها اليمنى فتتمضمض وتستنشق من غرفة واحدة، ثم تستنثر بيدها اليسرى، تفعل ذلك ثلاثاً.'), note: g('يبالغ في الاستنشاق إلا أن يكون صائماً.', 'تبالغ في الاستنشاق إلا أن تكون صائمة.') },
+    { id: 'face', n: 3, reg: 'face', t: 'غسل الوجه ثلاثاً', d: g('يغسل وجهه كله ثلاثاً: من منابت شعر الرأس إلى أسفل الذقن، ومن الأذن إلى الأذن، ويخلّل لحيته إن كانت كثيفة.', 'تغسل وجهها كله ثلاثاً: من منابت شعر الرأس إلى أسفل الذقن، ومن الأذن إلى الأذن.'), note: 'الموضع المضيء هو حدّ الوجه الواجب غسله.' },
+    { id: 'armR', n: 3, reg: 'foreR', t: 'غسل اليد اليمنى إلى المرفق', d: g('يغسل يده اليمنى ثلاثاً، من أطراف الأصابع حتى يُدخل المرفق في الغسل، ويدلكها.', 'تغسل يدها اليمنى ثلاثاً، من أطراف الأصابع حتى تُدخل المرفق في الغسل، وتدلكها.'), note: 'الكف داخلة في غسل اليد هنا، ولا يكفي غسلها أول الوضوء.' },
+    { id: 'armL', n: 3, reg: 'foreL', t: 'غسل اليد اليسرى إلى المرفق', d: g('ثم يغسل يده اليسرى كذلك ثلاثاً، من أطراف الأصابع إلى المرفق.', 'ثم تغسل يدها اليسرى كذلك ثلاثاً، من أطراف الأصابع إلى المرفق.') },
+    { id: 'head', reg: 'head', t: 'مسح الرأس', d: g('يبلّ يديه ثم يمسح رأسه مرة واحدة: يبدأ بمقدّم رأسه إلى قفاه، ثم يردّهما إلى الموضع الذي بدأ منه.', 'تبلّ يديها ثم تمسح رأسها من تحت خمارها مرة واحدة: تبدأ بمقدّم رأسها إلى قفاها، ثم تردّهما إلى الموضع الذي بدأت منه.'), note: g('الرأس يُمسح ولا يُغسل، ومرة واحدة لا ثلاثاً.', 'الرأس يُمسح ولا يُغسل. ولا يلزمها أن تمسح ما نزل من شعرها عن رأسها.') },
+    { id: 'ears', reg: 'ears', t: 'مسح الأذنين', d: g('يمسح أذنيه مرة واحدة مع الرأس: يُدخل سبّابتيه في أذنيه، ويمسح ظاهرهما بإبهاميه.', 'تمسح أذنيها مرة واحدة مع الرأس: تُدخل سبّابتيها في أذنيها، وتمسح ظاهرهما بإبهاميها.') },
+    ...(feet === 'bare' ? [
+      { id: 'footR', n: 3, reg: 'footR', t: 'غسل الرجل اليمنى إلى الكعبين', d: g('يغسل رجله اليمنى كلها ثلاثاً بيده اليسرى: يخلّل بين أصابعها بخنصره، ثم ظاهرها والكعبين والعقب وباطنها.', 'تغسل رجلها اليمنى كلها ثلاثاً بيدها اليسرى: تخلّل بين أصابعها بخنصرها، ثم ظاهرها والكعبين والعقب وباطنها.'), note: 'قال ﷺ: «ويلٌ للأعقاب من النار» (متفق عليه)، فلا يُترك موضع لم يصبه الماء.' },
+      { id: 'footL', n: 3, reg: 'footL', t: 'غسل الرجل اليسرى إلى الكعبين', d: g('ثم يغسل رجله اليسرى كذلك ثلاثاً، وبها يتم الوضوء مرتّباً متوالياً.', 'ثم تغسل رجلها اليسرى كذلك ثلاثاً، وبها يتم الوضوء مرتّباً متوالياً.') },
+    ] : [MASH(N, f), RULES(N, feet === 'sock')]),
+    { id: 'dhikr', t: 'الذكر بعد الوضوء', d: g('يقول بعد فراغه الذكر الوارد، فمن قاله فُتحت له أبواب الجنة الثمانية يدخل من أيها شاء.', 'تقول بعد فراغها الذكر الوارد، فمن قاله فُتحت له أبواب الجنة الثمانية يدخل من أيها شاء.'), say: DHIKR, note: 'رواه مسلم.' },
+  ];
+}
 // الكاميرا لكل خطوة: [موضع، هدف] للجوال الطولي
 const CAM = {
   niyyah: [[1.30, 1.42, -1.95], [.02, .74, -.24]], hands: [[.46, 1.16, -1.50], [0, .74, -.54]], mouth: [[.66, 1.18, -1.52], [0, .94, -.38]], face: [[.52, 1.12, -1.52], [0, .96, -.34]],
   armR: [[.78, 1.22, -1.46], [.05, .78, -.44]], armL: [[-.78, 1.22, -1.46], [-.05, .78, -.44]], head: [[.86, 1.46, -1.42], [0, 1.03, -.24]], ears: [[1.10, 1.24, -.98], [0, 1.06, -.20]],
-  footR: [[.84, .92, -.74], [.03, .32, -.47]], footL: [[-.84, .92, -.74], [-.03, .32, -.47]], dhikr: [[1.30, 1.42, -1.95], [.02, .74, -.24]],
+  footR: [[-.98, .70, -.74], [.03, .36, -.57]], footL: [[-.98, .74, -.78], [-.03, .35, -.55]], mash: [[1.02, .74, -.80], [.04, .31, -.37]], rules: [[1.02, .98, -.76], [0, .48, -.20]],   // القدمان: من جانب القناة حتى لا يحجبهما الحوض
+  dhikr: [[1.30, 1.42, -1.95], [.02, .74, -.24]],
 };
 
 /** يبني المشهد ويعيد خطواته. k: {eng, GL, ctl:{playing,speed,mode}, soundOn} */
@@ -162,7 +116,7 @@ export function wuduScene(k) {
       if (m.map) m.map.anisotropy = 8; } });
   S.add(hall); S.background = new THREE.Color(0xe8e2d4);
   // ---------- الشخص ----------
-  const me = new Human(GL.human, 'sit', cloneSkinned, { shells: k.low ? 6 : 9, robe: 0xffffff }); S.add(me.root); me.root.visible = false;
+  const fem = k.who === 'f', KH = fem ? GL.khuff_f : GL.khuff, feet = KH && k.feet || 'bare', MV = fem ? GL.moves_f : GL.moves, me = new Human(fem ? GL.human_f : GL.human, 'sit', cloneSkinned, { shells: k.low ? 6 : 9, robe: 0xffffff, fem }); if (feet !== 'bare') me.wear(KH, (feet === 'khuff' ? 'Khuff' : 'Sock')); S.add(me.root); me.root.visible = false;
   // انعكاسات القاعة نفسها على الجلد والماء والنحاس
   const pm = new THREE.PMREMGenerator(eng.renderer), sh = eng.renderer.shadowMap.enabled; S.environmentIntensity = .3; const rt = pm.fromScene(S, .015, .05, 40, { size: 256, position: V3(.1, 1.15, -.5) }); pm.dispose(); S.environment = rt.texture; S.environmentIntensity = 1; eng.trash.push(() => rt.dispose()); me.root.visible = true; void sh;
   // شمس الصحن من خلفه، وضوء القاعة من أمامه
@@ -193,22 +147,24 @@ export function wuduScene(k) {
   // ---------- الخطوات ----------
   const REG = ['hands', 'face', 'foreR', 'foreL', 'head', 'ears', 'footR', 'footL'];
   const cam = (id) => () => { const [p, t] = CAM[id], wide = innerWidth > innerHeight, q = V3(...p), g = V3(...t); if (wide) q.lerp(g, .22); return [q, g]; };
-  let trk = null, st = 0; const steps = WUDU.map((w, i) => ({ ...w, dur: w.dur || w.n * w.per + .3, hold: true, cam: cam(w.id), run: (cap) => {
-    trk = track(KEYS[w.id], SIT); cur = w; me.ease(); st = 0; snd.start(); const done = {}; WUDU.slice(0, i).forEach(x => { if (x.reg) done[x.reg] = 1; }); if (i > 4) done.hands = 1; for (const r of REG) { me.wet[r] = done[r] || 0; me.glow[r] = 0; } onT = i > 0 && i < 10 ? 1 : w.id === 'dhikr' ? 1 : 0; if (i > 0) on = 1; faceSpill = 0; poolT = 0;
-    return (t) => { st = t; const K = w.per ? Math.min(w.n - 1, Math.floor(t / w.per)) : 0, u = w.per ? t - K * w.per : t; if (w.n) cap(`<span class="badge" style="background:#c9a227;color:#1b1405">الغسلة ${NTH[K]} من ثلاث</span>`);
-      const r = w.reg, g = r ? (1 - ss(1.2, 2.6, t)) : 0; if (r) me.glow[r] = g;
-      const prog = (a, b) => K > 0 ? 1.1 : ss(a, b, u) * 1.1;
-      if (w.id === 'niyyah') onT = t > 3.7 ? 1 : 0; else if (w.id === 'dhikr') onT = t < 1.6 ? 1 : 0;
-      if (w.id === 'hands') me.wet.hands = K > 0 ? 1.1 : ss(0, 2.4, u) * 1.1;
-      if (w.id === 'mouth') { me.wet.hands = 1; poolT = u > .25 && u < 2.75 ? 1 - .5 * ss(1.5, 2.7, u) : 0; faceSpill = u > 1.45 && u < 2.0 ? .25 : u > 3.35 && u < 4.1 ? .9 : 0; }
-      if (w.id === 'face') { poolT = u > .2 && u < 1.25 ? 1 : 0; me.wet.face = prog(1.2, 2.7); faceSpill = u > 1.3 && u < 3.0 ? 1 : u >= 3 ? .35 : 0; }
-      if (w.id === 'armR') me.wet.foreR = K > 0 ? 1.1 : Math.max(.45, ss(.4, 2.0, u) * 1.1); if (w.id === 'armL') me.wet.foreL = K > 0 ? 1.1 : Math.max(.45, ss(.4, 2.0, u) * 1.1);
-      if (w.id === 'head') me.wet.head = ss(1.9, 3.9, t) * 1.05; if (w.id === 'ears') me.wet.ears = ss(.8, 2.4, t) * 1.05;
-      if (w.id === 'footR') me.wet.footR = prog(.1, 2.6); if (w.id === 'footL') me.wet.footL = prog(.1, 2.6); };
+  const LEAD = .5, W = wuduSteps(fem, feet).map(w => { const [c, m] = CLIP[w.id], q = MV[c], per = w.n ? q.d : 0; return { ...w, clip: q, mir: !!m, per, dur: w.n ? LEAD + w.n * per : (w.reg ? LEAD : 0) + q.d + .2 }; });
+  // كل مقطع مكرّر يبدأ وينتهي عند الماء، فتتصل الغسلات بلا قفزة
+  const calm_ = (w) => w.id === 'niyyah' || w.id === 'dhikr' || w.id === 'rules', poseAt = (w, t) => { const c = calm_(w), u = t - (c ? 0 : LEAD), p = w.clip.at(w.n ? clamp(u, 0, w.n * w.per - .001) : u, w.mir); p.still = !c; return p; };
+  let wk = null, st = 0, uk = 0; const steps = W.map((w, i) => ({ ...w, hold: true, cam: cam(w.id), run: (cap) => {
+    cur = wk = w; me.ease(); st = 0; snd.start(); const done = {}; W.slice(0, i).forEach(x => { if (x.reg) done[x.reg] = 1; }); if (i > 4) done.hands = 1; for (const r of [...REG, 'mash']) { me.wet[r] = done[r] || 0; me.glow[r] = 0; } onT = 0; faceSpill = 0; poolT = 0; const calm = calm_(w), lead = calm ? 0 : LEAD;
+    return (t) => { st = t; const v = Math.max(0, t - lead), K = w.n ? Math.min(w.n - 1, Math.floor(v / w.per)) : 0, u = w.n ? v - K * w.per : v, run = !calm && t > .12 && w.clip.water(t < lead ? 0 : w.n ? Math.min(v, w.n * w.per - .001) : v); onT = run ? 1 : 0;
+      const tag = `<span class="wtr${run ? ' on' : ''}">${run ? 'الماء يجري' : 'الماء واقف'}</span>`; if (w.n) cap(`<span class="badge" style="background:#c9a227;color:#1b1405">الغسلة ${NTH[K]} من ثلاث</span> ${tag}`); else if (!calm) cap(tag);
+      const r = w.reg; if (r) me.glow[r] = 1 - ss(1.5, 3.0, t); const prog = (a, b) => K > 0 ? 1.1 : ss(a, b, u) * 1.1;
+      if (w.id === 'hands') me.wet.hands = K > 0 ? 1.1 : ss(0, 2.6, u) * 1.1;
+      if (w.id === 'mouth') { me.wet.hands = 1; poolT = u > .25 && u < 3.0 ? 1 - .5 * ss(1.45, 2.05, u) : 0; faceSpill = u > 1.5 && u < 2.1 ? .25 : u > 3.8 && u < 4.55 ? .9 : 0; }
+      if (w.id === 'face') { poolT = u > .2 && u < 1.25 ? 1 : 0; me.wet.face = prog(1.25, 3.2); faceSpill = u > 1.35 && u < 3.7 ? .9 : u >= 3.7 ? .3 : 0; }
+      if (w.id === 'armR' || w.id === 'armL') me.wet[r] = K > 0 ? 1.1 : Math.max(.48 * ss(0, .6, u), ss(1.4, 3.1, u) * 1.1);
+      if (w.id === 'head') { me.wet.head = ss(1.7, 3.6, v) * 1.05; me.wet.hands = 1; } if (w.id === 'ears') me.wet.ears = ss(1.0, 2.8, v) * 1.05;
+      if (w.id === 'footR' || w.id === 'footL') me.wet[r] = prog(.1, 5.8); if (w.id === 'mash') me.wet.mash = ss(2.6, 4.75, v) * 1.08; };
   } }));
-  const hide = (h) => me.root.traverse(o => { if (o.isMesh && (/^(Head|Hair|Beard)/.test(o.name) || o.userData.shell)) o.visible = !h; }); let hid = false;
-  eng.updaters.add((dt) => { const d = ctl.playing() ? dt * Math.min(ctl.speed(), 4) : 0; if (!trk) return; const e = eng.mode === 'eyes'; if (e !== hid) hide(hid = e); me.step(trk(st), dt, T); me.sync(T); water(d || dt * .0001); });
+  const hide = (h) => me.root.traverse(o => { if (o.isMesh && (/^(Head|Hair|Beard|Khimar)/.test(o.name) || o.userData.shell)) o.visible = !h; }); let hid = false;
+  eng.updaters.add((dt) => { const d = ctl.playing() ? dt * Math.min(ctl.speed(), 4) : 0; if (!wk) return; const e = eng.mode === 'eyes'; if (e !== hid) hide(hid = e); me.step(poseAt(wk, st), dt, T); me.sync(T); if (fem) me.under(uk += clamp((wk.id === 'head' || wk.id === 'ears' ? 1 : 0) - uk, -dt * 3, dt * 3)); water(d || dt * .0001); });
   eng.eyes = (c) => { const p = me.rig.pt('head', [0, 1.715, -.135]), t = me.rig.pt('head', [0, 1.45, -.60]); c.position.copy(p); c.lookAt(t); };
   eng.fp.ground = () => 0; eng.fp.bounds = 3.3; eng.fp.center = V3(0, 0, 1.2); eng.fp.speed = 1.3; eng.fp.eye = 1.6; eng.camera.position.set(1.9, 1.7, -2.2); eng.orbit.target.set(0, .8, -.2);
-  void sun; void key; void arNum; return steps;
+  void sun; void key; return steps;
 }

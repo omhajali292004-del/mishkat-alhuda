@@ -89,7 +89,7 @@ function route(a, b) {   // أقصر طريق؛ والحركة المعكوسة 
   const out = []; for (let n = b; D[n]?.[1]; n = D[n][1]) out.unshift({ to: n, clip: D[n][2][2], a: D[n][2][3], b: D[n][2][4] || null, dir: D[n][3] }); return out;
 }
 let FL = null; const lerp3 = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k), RAISED = SHAPES.point.map((r, i) => (i ? r : [-.34, .02, .02, .02]));
-class Musalli {
+export class Musalli {
   constructor(h, robe) { this.h = h; this.robe = robe; this.node = 'stand'; this.clip = 'takbir'; this.t = 0; this.e = null; this.q = []; this.wait = 0; this.ov = { pt: 0, up: 0, turn: 0 }; this.ot = { pt: 0, up: 0, turn: 0 }; h.root.add(robe.mesh); this.pend = null; }
   go(node, ov, delay = 0) { this.pend = { node, ov, wait: delay }; }
   start() { const { node, ov } = this.pend; this.pend = null; this.ot = ov; this.q = route(this.e ? this.e.to : this.node, node); if (!this.e) this.next(); }
@@ -101,30 +101,38 @@ class Musalli {
     if (this.pend && (this.pend.wait -= dt) <= 0) this.start(); if (this.e && !this.robe.tex.has(this.clip)) { this.robe.want?.(this.clip); return; }   // الحركة لم تُفكّ بعد: ينتظر
     const n = this.q.length, sp = n ? 1.25 + n * .75 : 1;
     if (this.e) { const e = this.e; this.t += dt * sp * e.dir; if (e.dir > 0 ? this.t >= e.stop : this.t <= e.stop) { this.node = e.to; if (e.dir < 0 || e.b) this.t = e.stop; this.e = null; if (n) this.next(); } }
-    else if (this.node !== 'takbir' && this.t >= FL[this.clip].end) this.t = Math.min(FL[this.clip].T, this.t + dt);   // استقرار القماش بعد الحركة
+    else if (this.node !== 'takbir' && this.t >= FL[this.clip].end) this.t = Math.min(this.robe.T?.(this.clip) || FL[this.clip].T, this.t + dt);   // استقرار القماش بعد الحركة
     const o = this.ov, g = this.ot, still = !this.e, k = 1 - Math.exp(-dt * 3.4); for (const x in o) o[x] += ((still ? g[x] : 0) - o[x]) * k; this.robe.fade(dt); const ok = this.robe.set(this.clip, this.t); if (!ok) return;
     const p = FL[this.clip](this.t); if (o.turn) { p.neck[1] -= 1.12 * o.turn; p.neck[0] += .17 * Math.abs(o.turn); }
     if (o.pt > .002) { const R = p.R, S = SHAPES.point; R.c = lerp3(R.c, [R.c[0], R.c[1] + .014, R.c[2] - .012], o.pt); R.f = lerp3(R.f, [-.03, -.20, -1], o.pt); R.p = lerp3(R.p, [-.80, -.62, .10], o.pt); R.s = R.s.map((r, i) => r.map((v, j) => v + ((S[i][j] + (RAISED[i][j] - S[i][j]) * o.up) - v) * o.pt)); }
-    void low; this.h.step(p, dt, T);
+    void low; this.h.step(p, dt, T); this.robe.after?.();
   }
 }
 
+export const flows = () => { if (!FL) { FL = {}; for (const n in MOVE) { FL[n] = flow(MOVE[n][2], SHAPES); FL[n].T = FL[n].end + .8; } } return FL; };
 const NODE = new Map([[P.stand, 'stand'], [P.takbir, 'takbir'], [P.qabd, 'qabd'], [P.itidal, 'qabd'], [P.ruku, 'ruku'], [P.sujud, 'sujud'], [P.jalsa, 'jalsa'], [P.tashahhud, 'jalsa'], [P.tawarruk, 'tawarruk'], [P.taslimR, 'jalsa'], [P.taslimL, 'jalsa'], [P.taslimTR, 'tawarruk'], [P.taslimTL, 'tawarruk']]);
 const CAM = { stand: [[1.25, 1.66, -2.9], [.02, 1.02, -.05]], takbir: [[.95, 1.62, -2.5], [.02, 1.22, -.1]], qabd: [[1.05, 1.58, -2.45], [.02, 1.14, -.1]], ruku: [[2.55, 1.28, -1.75], [0, .74, -.28]], sujud: [[1.95, 1.02, -2.15], [0, .26, -.62]], feet: [[2.45, .66, .12], [0, .22, -.58]], jalsa: [[1.5, 1.02, -2.05], [0, .48, -.36]], tawarruk: [[1.65, .98, -1.95], [0, .42, -.36]], finger: [[.66, .66, -1.22], [.13, .27, -.50]], salam: [[.75, 1.06, -2.0], [0, .72, -.25]] };
 
-/** k: {eng, GL, buildMosque, ctl, low, prayer} */
+// في صف النساء تقف الكاميرا أمامهن حتى لا تحجبها التي بجوارها
+const CAMF = { takbir: [[.62, 1.58, -2.55], [.02, 1.22, -.1]], qabd: [[.62, 1.55, -2.45], [.02, 1.14, -.1]], ruku: [[1.0, 1.22, -2.75], [0, .72, -.34]], sujud: [[.72, 1.22, -2.9], [0, .20, -.62]], feet: [[-.72, 1.22, -2.9], [0, .20, -.62]], jalsa: [[.62, 1.12, -2.45], [0, .46, -.36]], tawarruk: [[.66, 1.08, -2.4], [0, .42, -.36]], salam: [[.42, 1.10, -2.15], [0, .72, -.25]] };
+/** k: {eng, GL, buildMosque, ctl, low, prayer, who, Sister} */
 export function salahScene(k) {
   const { eng, GL, ctl } = k, S = eng.scene, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z); eng.studio(true);
-  if (!FL) { FL = {}; for (const n in MOVE) { FL[n] = flow(MOVE[n][2], SHAPES); FL[n].T = FL[n].end + .8; } }
+  flows(); const fem = k.who === 'f' && !!GL.dress_fem;
   const G = new THREE.Group(); G.position.z = 7.4; S.add(G); k.buildMosque(G); S.background = new THREE.Color(0x15110d); S.updateMatrixWorld(true);
   // ---------- المصلون ----------
   const who = [], C = (r, g, b) => new THREE.Color(r, g, b), T1 = C(1.22, 1.20, 1.18), T2 = C(1.02, .96, .92), T3 = C(1.38, 1.38, 1.36), T4 = C(.72, .64, .60), tex = new Map(); let geo = null, alive = true;
+  let imam, sis = [];
+  if (fem) {   // صف من النساء، والتي تؤمّهن وسط الصف لا تتقدّم عليهن
+    sis = [0, 1, 2].map(i => new k.Sister(GL, S, i, k.low)); sis.forEach(x => who.push(new Musalli(x.h, x.robe))); imam = who[0]; const D = .90; [[1, -D, 0, .985], [2, D, 0, 1.01], ...(k.low ? [] : [[2, -2 * D, 0, .97], [1, 2 * D, 0, 1.0]]), ...(k.low ? [-1, 0, 1] : [-1.5, -.5, .5, 1.5]).map((x, i) => [1 + (i + (k.low ? 1 : 0)) % 2, x * D, 1.56, .97 + (i * 37 % 5) * .012])].forEach(([i, x, z, sc]) => sis[i].echo(x, z, sc));
+  } else {
   const mk = (g, o, x, z, sc = 1) => { const h = new Human(g, 'stand', cloneSkinned, { ...o, head: 'cap', moving: true }); h.thobe.removeFromParent(); h.root.position.set(x, 0, z); h.root.scale.setScalar(sc); h.root.visible = false; S.add(h.root); const m = new Musalli(h, new Robe(geo, k.cloth.nv, tex, o.robe)); m.robe.want = k.cloth.want; who.push(m); return m; };
   geo = new THREE.BufferGeometry(); { const c = k.cloth.head; geo.setAttribute('position', new THREE.BufferAttribute(c.pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(c.uv, 2)); geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(c.nv * 3).fill(73), 3, true)); geo.setAttribute('color_1', new THREE.BufferAttribute(c.flag, 4, true)); geo.setIndex(new THREE.BufferAttribute(c.index, 1)); for (const n of c.clips) if (FL[n.name]) FL[n.name].T = n.T; }
-  const imam = mk(GL.human, { robe: 0xffffff, tint: T1, shells: 6 }, 0, 0);
+  imam = mk(GL.human, { robe: 0xffffff, tint: T1, shells: 6 }, 0, 0);
   const PP = [[0xf7f4ee, T2, 1.0], [0xe9e3d4, T3, .975], [0xffffff, T1, 1.015], [0xdfe5ea, T4, .985], [0xf3f0e8, T1, 1.01], [0xffffff, T2, .96], [0xefe9dc, T3, .99], [0xfafafa, T4, 1.0], [0xe6e0d0, T1, .97]];
   let n = 0; for (const [z, m] of k.low ? [[1.52, 5], [2.92, 4]] : [[1.52, 6], [2.92, 5], [4.32, 5]]) for (let i = 0; i < m; i++) { const [rb, tn, sc] = PP[n % PP.length]; mk(GL.human_row, { robe: rb, tint: tn, lite: true, hair: n % 5 === 3 ? 0x8d8780 : 0x33261e }, (i - (m - 1) / 2) * .66 + (n % 2 ? .012 : -.01), z + (n * 37 % 7 - 3) * .006, sc); n++; }
   for (const [name, pr] of k.cloth.clips) pr.then(c => { if (!alive) return; const m = new THREE.DataTexture(c.data, c.W, c.H, THREE.RGIntegerFormat, THREE.UnsignedIntType); m.internalFormat = 'RG32UI'; m.minFilter = m.magFilter = THREE.NearestFilter; m.generateMipmaps = false; m.unpackAlignment = 4; m.needsUpdate = true; tex.set(name, { map: m, t: c.t }); });
+  }
   eng.trash.push(() => { alive = false; tex.forEach(c => c.map.dispose()); });
   // ---------- الإضاءة: تُلتقط من المسجد ثم تُستبدل مصابيحه الكثيرة بضوءين ----------
   S.environmentIntensity = .5; const pm = new THREE.PMREMGenerator(eng.renderer), rt = pm.fromScene(S, .02, .05, 60, { size: 256, position: V3(0, 1.5, .4) }); pm.dispose(); eng.trash.push(() => rt.dispose());
@@ -132,12 +140,12 @@ export function salahScene(k) {
   const sun = new THREE.DirectionalLight(0xffe2b8, 1.85); sun.position.set(2.6, 6.2, -4.6); sun.target.position.set(0, .6, .7); sun.castShadow = true; sun.shadow.mapSize.set(k.low ? 1536 : 2048, k.low ? 1536 : 2048); Object.assign(sun.shadow.camera, { left: -2.6, right: 2.6, top: 2.9, bottom: -2.6, near: .5, far: 15 }); sun.shadow.bias = -.0005; sun.shadow.normalBias = .022; sun.shadow.radius = 3; S.add(sun, sun.target); const fill = new THREE.DirectionalLight(0xdfe9ff, .26); fill.position.set(-4, 3.4, -3); S.add(fill);
   let T = 0, fr = 0, glow = 0; const lag = who.map((_, i) => (i ? .38 + (i * 53 % 9) * .04 : 0));
   // ---------- الخطوات ----------
-  const cam = (id) => () => { const [p, t] = CAM[id], q = V3(...p), g = V3(...t); if (innerWidth > innerHeight) q.lerp(g, .14); return [q, g]; }; let sj = 0;
-  const steps = prayerSteps(k.prayer).map(s => {
+  const cam = (id) => () => { const [p, t] = fem && CAMF[id] || CAM[id], q = V3(...p), g = V3(...t); if (innerWidth > innerHeight) q.lerp(g, .14); return [q, g]; }; let sj = 0;
+  const steps = prayerSteps(k.prayer, fem).map(s => {
     const node = NODE.get(s.pose) || 'stand', fin = s.pose === P.tashahhud || s.pose === P.tawarruk, turn = s.pose === P.taslimR || s.pose === P.taslimTR ? 1 : s.pose === P.taslimL || s.pose === P.taslimTL ? -1 : 0; if (node === 'sujud') sj++; const id = turn ? 'salam' : node === 'sujud' && sj % 2 === 0 ? 'feet' : node, first = node === 'sujud' && sj === 1;
     return { ...s, hold: true, cam: cam(id), run: () => { who.forEach((m, i) => m.go(node, { pt: fin || turn ? 1 : 0, up: fin ? 1 : 0, turn }, lag[i])); let shot = !s.finger; return (t) => { glow = first && t > 2.6 ? 1 : 0; if (!shot && t > 4.2) { shot = true; if (eng.mode === 'guided') eng.flyTo(...cam('finger')(), 1.6); } }; } };
   });
-  eng.updaters.add((dt) => { const d = ctl.playing() ? dt * Math.min(ctl.speed(), 4) : 0; T += d; fr++; who.forEach((m, i) => { if (i && (i + fr) % 2) { m.acc = (m.acc || 0) + d; return; } m.update(d + (m.acc || 0), T + i * 1.7); m.acc = 0; if (!m.h.root.visible && m.robe.mesh.visible) m.h.root.visible = true; }); const g = imam.h.glow; for (const x of ['hands', 'face', 'footR', 'footL']) g[x] += (glow - g[x]) * Math.min(1, dt * 3); imam.h.sync(T); });
-  const hide = (h) => imam.h.root.traverse(o => { if (o.isMesh && (/^(Head|Cap)/.test(o.name) || o.userData.shell)) o.visible = !h; }); let hid = false; eng.eyes = (c) => { if (!hid) { hide(true); hid = true; } c.position.copy(imam.h.rig.pt('head', [0, 1.715, -.135])); c.lookAt(imam.h.rig.pt('head', [0, 1.46, -.75])); }; eng.updaters.add(() => { if (hid && eng.mode !== 'eyes') { hide(false); hid = false; } });
+  eng.updaters.add((dt) => { const d = ctl.playing() ? dt * Math.min(ctl.speed(), 4) : 0; T += d; fr++; who.forEach((m, i) => { if (i && (i + fr) % 2) { m.acc = (m.acc || 0) + d; return; } m.update(d + (m.acc || 0), T + i * 1.7); m.acc = 0; if (!m.h.root.visible && m.robe.mesh.visible) m.h.root.visible = true; }); sis.forEach(x => x.sync()); const g = imam.h.glow; for (const x of ['hands', 'face', 'footR', 'footL']) g[x] += (glow - g[x]) * Math.min(1, dt * 3); imam.h.sync(T); });
+  const hide = (h) => imam.h.root.traverse(o => { if (o.isMesh && (/^(Head|Cap|Khimar)/.test(o.name) || o.userData.shell)) o.visible = !h; }); let hid = false; eng.eyes = (c) => { if (!hid) { hide(true); hid = true; } c.position.copy(imam.h.rig.pt('head', [0, 1.715, -.135])); c.lookAt(imam.h.rig.pt('head', [0, 1.46, -.75])); }; eng.updaters.add(() => { if (hid && eng.mode !== 'eyes') { hide(false); hid = false; } });
   eng.fp.ground = () => 0; eng.fp.bounds = 8; eng.fp.center = V3(0, 0, 1); eng.fp.speed = 1.6; eng.fp.eye = 1.62; eng.camera.position.set(2.6, 2.1, -4.2); eng.orbit.target.set(0, 1, 0); return steps;
 }

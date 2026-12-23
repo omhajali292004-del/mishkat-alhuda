@@ -12,6 +12,7 @@ import { SR, noSR, createReciter, tick } from '../core/recite.js';
 import { icon } from '../core/icons.js';
 import { wirdToday, markWird } from './khatma.js';
 import { report } from '../core/files.js';
+import { loadFont, fontWhy, mushafFontState, downloadMushafFont } from '../core/mfont.js';
 
 // التفاسير العربية المتاحة (spa5k/tafsir_api) — الميسر محلي للعمل دون اتصال
 const TAFASIR = [
@@ -40,22 +41,6 @@ const TAFSIR_TR = [
   ['sq-saadi', 'Shqip — Es-Sadi'], ['khmer-mokhtasar', 'ខ្មែរ — Al-Mukhtasar'], ['assamese-mokhtasar', 'অসমীয়া — Al-Mukhtasar'],
 ];
 const ASBAB = 'en-asbab-al-nuzul-by-al-wahidi';
-
-const FCACHE = 'mishkat-mushaf-font';
-const fontUrl = (name) => `${CONFIG.mushafFontBase}${name}${name.endsWith('QBSML') ? '' : '_W'}.woff2`;
-const fontLoads = new Map();
-async function fontBytes(name) {
-  const u = fontUrl(name), c = await globalThis.caches?.open(FCACHE).catch(() => null), hit = await c?.match(u); if (hit) return hit.arrayBuffer();
-  const r = await fetch(u); if (!r.ok) throw new Error(r.status); c?.put(u, r.clone()).catch(() => {}); return r.arrayBuffer();
-}
-function loadFont(name) {
-  if (!fontLoads.has(name)) fontLoads.set(name, fontBytes(name).then(b => new FontFace(name, b).load()).then(f => { document.fonts.add(f); return true; }).catch(() => { fontLoads.delete(name); return false; }));
-  return fontLoads.get(name);
-}
-/** خط المصحف كله على الجهاز: للقراءة دون إنترنت */
-export const mushafFonts = ['QCF4_QBSML', ...Array.from({ length: 47 }, (_, i) => `QCF4_Hafs_${String(i + 1).padStart(2, '0')}`)];
-export async function mushafFontState() { try { const c = await caches.open(FCACHE), k = await c.keys(); return { have: k.length, all: mushafFonts.length }; } catch { return { have: 0, all: mushafFonts.length }; } }
-export async function downloadMushafFont(onStep) { let n = 0; for (const f of mushafFonts) { await fontBytes(f); onStep?.(++n / mushafFonts.length); } }
 
 export async function mount(view, ctx) {
   const [meta, pages, pj, uth] = await Promise.all([Q.meta(), Q.pages(), Q.pagejuz(), Q.uthmani()]);
@@ -138,15 +123,18 @@ export async function mount(view, ctx) {
         html += `<span class="shead">سورة ${esc(SURAHS[s - 1])}</span>`;
         if (s !== 1 && s !== 9) html += `<span class="shead" style="border:0">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</span>`;
       }
-      html += `${uth[s - 1][a - 1].split(' ').map(w => `<span class="w" data-k="${k}">${esc(w)}</span>`).join(' ')} <span class="end">﴿${arNum(a)}﴾</span> `;
+      html += `${uth[s - 1][a - 1].split(' ').map(w => `<span class="w" data-k="${k}">${esc(w)}</span>`).join(' ')} <span class="end"><u>﴿</u>${arNum(a)}<u>﴾</u></span> `;
     }
-    el.innerHTML = `<div class="mhead"><span>${esc(t('page'))} ${arNum(n)}</span><span class="small">عرض نصي بديل</span></div><div class="mlines"><div class="ftext">${html}</div></div><div class="mfoot">${arNum(n)}</div>`;
+    el.innerHTML = `<div class="mhead"><span>${esc(t('page'))} ${arNum(n)}</span><span></span></div><div class="mlines"><div class="ftext">${html}</div></div><div class="mfoot">${side === 'txt' ? '' : `<button class="mz-retry" data-retry>${icon('refresh')}<span>لم يصل خط المصحف الأصلي، أعد المحاولة</span></button>`}${arNum(n)}</div>`;
+    if (side !== 'txt') hafs();
     return el;
   }
 
+  // النص البديل بخط المجمع العثماني إن أمكن
+  let hafsF = 0; const hafs = () => { if (hafsF++) return; new FontFace('KFGQPC Hafs', `url(${CONFIG.hafsFontUrl})`).load().then(f => { document.fonts.add(f); root.classList.add('hafs'); slots.forEach(s => $$('.fallback', s).forEach(fit)); mark(); }).catch(() => {}); };
   async function build(n) {
     const pg = pages[n - 1];
-    const fonts = new Set([pg.f, 'QCF4_QBSML']);
+    const fonts = new Set([pg.f]); if (pg.l.some(([, ws]) => ws.some(w => w[0] === 2))) fonts.add('QCF4_QBSML');
     pg.l.forEach(([, ws]) => ws.forEach(w => { if (w[0] >= 3 && w[2]) fonts.add(w[2]); }));
     const ok = (await Promise.all([...fonts].map(loadFont))).every(Boolean);
     return ok;
@@ -156,7 +144,7 @@ export async function mount(view, ctx) {
   // أكبر خط يسعه عرض الشاشة وارتفاعها معاً؛ وفي الوضع العرضي على الجوال تُملأ بعرضها وتُمرَّر
   function fit(el) {
     const L = el.querySelector('.mlines'); if (!L) return; const slot = el.parentElement;
-    if (el.classList.contains('fallback')) { let f = Math.min(30, el.clientWidth / 13); const x = L.firstElementChild; do { x.style.fontSize = `${f}px`; f -= .7; } while (!land() && x.scrollHeight > L.clientHeight + 2 && f > 11); return; }
+    if (el.classList.contains('fallback')) { let f = Math.min(30, el.clientWidth / 13); const x = L.querySelector('.ftext'); do { x.style.fontSize = `${f}px`; f -= .7; } while (!land() && x.scrollHeight > L.clientHeight + 2 && f > 11); return; }
     const W = el.clientWidth - 2 * (land() && !duo() ? Math.max(18, el.clientWidth * .05) : Math.max(9, el.clientWidth * .026)), H = slot.clientHeight - 58, open = el.classList.contains('open');
     L.style.width = 'max-content'; L.style.fontSize = '20px'; let mx = 0; L.querySelectorAll(open ? '.mline' : '.mline:not(.center)').forEach(l => { let a = 0; for (const c of l.children) a += c.getBoundingClientRect().width; if (!l.querySelector('.sh')) mx = Math.max(mx, a); });
     if (!mx) return; const long = land() && !duo(), fw = W / mx * 20; let fs = open ? Math.min(fw * .84, H / 15) : long ? fw : Math.min(fw, H / 15 / 1.56);
@@ -227,7 +215,16 @@ export async function mount(view, ctx) {
   const host = () => st.mode === 'text' ? textBox : spread;
   function mark() {
     $$('.w', host()).forEach(w => { const k = w.dataset.k; w.classList.toggle('sel', !!sel && k === `${sel.s}:${sel.a}`); w.classList.toggle('play', !!playing && k === `${playing.s}:${playing.a}`); w.classList.toggle('green', green.has(k)); });
-    if (rc.on) paintRecite();
+    bands(); if (rc.on) paintRecite();
+  }
+  // شريط متصل لكل سطر من الآية، بارتفاع السطر، فلا تتراكب الأشرطة ولا تتقطع بين الكلمات
+  function bands() {
+    $$('.mz-hl', host()).forEach(e => e.remove());
+    for (const kind of ['sel', 'play']) { const by = new Map(); $$(`.w.${kind}`, host()).forEach(w => { const L = w.closest('.mlines'); if (!by.has(L)) by.set(L, []); by.get(L).push(w); });
+      for (const [L, ws] of by) { const o = L.getBoundingClientRect(), text = !!L.querySelector('.ftext'), rows = []; if (!o.width) continue;
+        for (const w of ws) for (const q of w.getClientRects()) { if (q.width < 1) continue; const y = (q.top + q.bottom) / 2; let g = rows.find(x => Math.abs(x.y - y) < 6); if (!g) rows.push(g = { y, l: q.left, r: q.right, w }); g.l = Math.min(g.l, q.left); g.r = Math.max(g.r, q.right); }
+        rows.sort((a, b) => a.y - b.y); const lh = text ? parseFloat(getComputedStyle(L.querySelector('.ftext')).lineHeight) : 0; const fr = document.createDocumentFragment();
+        rows.forEach((g, i) => { const ln = text ? null : g.w.closest('.mline').getBoundingClientRect(), t = text ? g.y - lh * .5 : ln.top, h = text ? lh : ln.height, e = document.createElement('i'); e.className = `mz-hl ${kind}${i ? '' : ' a'}${i === rows.length - 1 ? ' z' : ''}`; const x0 = Math.max(text ? 0 : -9, g.l - o.left - 3), x1 = Math.min(o.width + (text ? 0 : 9), g.r - o.left + 3); e.style.cssText = `left:${x0.toFixed(1)}px;top:${(t - o.top + h * .03).toFixed(1)}px;width:${(x1 - x0).toFixed(1)}px;height:${(h * .94).toFixed(1)}px`; fr.append(e); }); L.prepend(fr); } }
   }
   const pop = $('#mzPop', view), hidePop = () => { pop.hidden = true; };
   const chrome = (on) => root.classList.toggle('bare', !(on ?? root.classList.contains('bare')));
@@ -240,7 +237,7 @@ export async function mount(view, ctx) {
   const addBm = (s, a) => { const bm = store.get('bookmarks', []).filter(b => !(b.s === s && b.a === a)); bm.unshift({ s, a, page, at: Date.now() }); store.set('bookmarks', bm.slice(0, 100)); toast('حُفظت العلامة'); };
   // إيماءات: سحب للتقليب، لمسة لإظهار الأدوات، ضغط مطوّل لأدوات الآية
   let g = null;
-  const down = (e) => { if (e.button) return; const w = e.target.closest?.('.w'); g = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, p0: raf ? prog : 0, h: [[performance.now(), e.clientX]], w }; if (raf) { cancelAnimationFrame(raf); raf = 0; g.ax = 'x'; } g.lp = w && setTimeout(() => { if (g && !g.ax) { g.lpd = 1; press(w); } }, 420); };
+  const down = (e) => { if (e.button || e.target.closest?.('[data-retry]')) return; const w = e.target.closest?.('.w'); g = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, p0: raf ? prog : 0, h: [[performance.now(), e.clientX]], w }; if (raf) { cancelAnimationFrame(raf); raf = 0; g.ax = 'x'; } g.lp = w && setTimeout(() => { if (g && !g.ax) { g.lpd = 1; press(w); } }, 420); };
   const move = (e) => {
     if (!g || e.pointerId !== g.id) return; const dx = e.clientX - g.x, dy = e.clientY - g.y;
     if (!g.ax && Math.hypot(dx, dy) > 9) { clearTimeout(g.lp); g.ax = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; if (g.ax === 'x' && !g.lpd && st.mode === 'page') { try { spread.setPointerCapture(e.pointerId); } catch {} hidePop(); } }
@@ -252,6 +249,7 @@ export async function mount(view, ctx) {
     if (!q.ax && e.type === 'pointerup') { if (!pop.hidden) { hidePop(); sel = null; mark(); return; } if (rc.on) return; chrome(); }
   };
   for (const el of [spread, textBox]) { el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', upEv); el.addEventListener('pointercancel', upEv); el.addEventListener('contextmenu', e => e.preventDefault()); }
+  spread.addEventListener('click', async (e) => { const b = e.target.closest('[data-retry]'); if (!b) return; b.disabled = true; b.querySelector('span').textContent = 'جارٍ التنزيل…'; for (const [, sl] of slots) sl._st = 0; const u = cu, ok = (await Promise.all(pagesOf(u).filter(n => n >= 1 && n <= 604).map(build))).every(Boolean); if (ok) ensure(); else if (b.isConnected) { b.disabled = false; b.querySelector('span').textContent = fontWhy.code === 'net' ? 'لم يصل الخط. تأكد من النت وأعد المحاولة' : 'متصفحك لم يقبل الخط. حدّث الجوال ثم أعد المحاولة'; } });
   const shade = $('#mzShade', view), openSheet = () => { $('#side', view).classList.add('open'); shade.hidden = false; }, closeSheet = () => { $('#side', view)?.classList.remove('open'); shade.hidden = true; }; shade.onclick = closeSheet;
 
   // ---------- اللوحة الجانبية: تفسير/ترجمة/أسباب نزول/تلاوة ----------
@@ -525,7 +523,7 @@ export async function mount(view, ctx) {
   $('#mPlayPage', view).onclick = () => { if (P.isPlaying()) return P.stop(); const f = sel && visible(pj[sel.s - 1][sel.a - 1][0]) ? [0, 0, sel.s, sel.a] : firstOf(page); P.playRange(f[2], f[3], 0, { toEndOfSurah: true, flow: true }); chrome(false); };
   const onKey = (e) => { if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return; if (e.key === 'ArrowLeft') go(1); if (e.key === 'ArrowRight') go(-1); if (e.key === 'Escape') closeSheet(); };
   document.addEventListener('keydown', onKey);
-  let lw = 0, lh = 0; const ro = new ResizeObserver(() => { const w = root.clientWidth, h = spread.clientHeight; if (Math.abs(w - lw) < 2 && Math.abs(h - lh) < 2) return; const first = !lw; lw = w; lh = h; root.classList.toggle('land', land()); root.classList.toggle('duo', duo()); if (first || st.mode === 'text') return; const k = [...slots.keys()].length && unitOf(page) === cu; if (k) slots.forEach(s => $$('.mpage', s).forEach(fit)); else render(0); place(); });
+  let lw = 0, lh = 0; const ro = new ResizeObserver(() => { const w = root.clientWidth, h = spread.clientHeight; if (Math.abs(w - lw) < 2 && Math.abs(h - lh) < 2) return; const first = !lw; lw = w; lh = h; root.classList.toggle('land', land()); root.classList.toggle('duo', duo()); if (first || st.mode === 'text') return; const k = [...slots.keys()].length && unitOf(page) === cu; if (k) { slots.forEach(s => $$('.mpage', s).forEach(fit)); mark(); } else render(0); place(); });
   root.classList.toggle('land', land()); root.classList.toggle('duo', duo()); ro.observe(spread);
 
   skin(); setMode(st.mode); await render(0); renderSide(); if (sel) mark();

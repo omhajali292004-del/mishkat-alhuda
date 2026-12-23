@@ -72,7 +72,7 @@ export async function remove(x) { if (x.font) return void await caches.delete('m
 export const NET = { fatwa: 'الفتاوى' };                        // يحتاج النت دائماً
 export const PACK = { sim3d: ['المحاكاة واستكشف مكة'], kids: ['ركن الأطفال'] };   // يحتاج تحميلاً مرة
 const M = (...a) => a.map(x => `assets/models/${x}`);
-const SCENE = { wudu: M('human.glb', 'wudu.glb', 'wudu_lm.jpg'), tayammum: M('human.glb'), salah: M('human.glb', 'human_row.glb', 'mosque.glb', 'salah.bin'), janazah: M('human.glb', 'human_row.glb', 'mosque.glb'), umrah: M('person.glb', 'kaaba_fab.glb', 'haram.glb'), hajj: M('person.glb', 'kaaba_fab.glb', 'mashaer_real.glb'), explore: M('person.glb', 'kaaba_fab.glb', 'haram.glb') };
+const SCENE = { wudu: M('human.glb', 'wudu.glb', 'wudu_lm.jpg'), tayammum: M('human.glb', 'moves.bin'), salah: M('human.glb', 'human_row.glb', 'mosque.glb', 'salah.bin'), janazah: M('human.glb', 'human_row.glb', 'mosque.glb'), umrah: M('human.glb', 'dress_ihram.bin', 'kaaba_fab.glb', 'haram.glb'), hajj: M('human.glb', 'dress_ihram.bin', 'kaaba_fab.glb', 'mashaer_real.glb'), explore: M('human.glb', 'crowd.bin', 'kaaba_fab.glb', 'haram.glb') };
 /** هل يُعتَّم القسم الآن؟ (بلا نت ولم يُحمَّل). arg: مشهد بعينه من المحاكاة */
 export async function dimmed(route, arg) {
   if (navigator.onLine) return false; if (NET[route]) return 'net';
