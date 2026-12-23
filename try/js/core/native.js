@@ -39,7 +39,7 @@ export async function plan() {
 }
 
 // ---------- نسخة في الجوال تعود عند تبديله (النسخ الاحتياطي لأندرويد) ----------
-const NS = 'mishkat:'; let dirty = false;
+const NS = 'mishkat-try:'; let dirty = false;
 function keep() {
   if (!dirty) return; dirty = false; const d = {};
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(NS) && !k.startsWith(NS + 'timing:')) d[k.slice(NS.length)] = localStorage.getItem(k); }

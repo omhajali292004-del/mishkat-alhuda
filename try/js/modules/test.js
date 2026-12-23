@@ -191,7 +191,7 @@ export async function mount(view) {
         q.marks = marks; q.ptr = Math.max(q.ptr, ptr); paint(q);
       },
       onDone: () => { listening = false; clearInterval(stallTimer); finishQ(q); paint(q); $('#qMic')?.classList.remove('rec'); $('#qState') && ($('#qState').textContent = 'أحسنت — اكتمل المقطع'); if (cfg.autoNext) setTimeout(next, 1800); },
-      onState: (on, msg) => { if (msg && !on && /اسمح|اتصال/.test(msg)) toast(msg); },
+      onState: (on, msg) => { if (msg && !on && /اسمح|اتصال|الآيفون|خدمة/.test(msg)) toast(msg, 6000); },
     });
     listening = true;
     $('#qMic').classList.add('rec'); $('#qState').textContent = 'أستمع… اتلُ الآن';

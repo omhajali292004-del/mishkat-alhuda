@@ -6,7 +6,7 @@ import { CONFIG } from '../config.js';
 import { local, esc, arNum, modal, toast, store } from './util.js';
 import { icon } from './icons.js';
 
-const NAME = 'mishkat-packs-v1';
+const NAME = 'mishkat-packs-try';
 export const native = () => !!globalThis.Capacitor?.isNativePlatform?.();
 // داخل التطبيق: الملفات الثقيلة ليست في الحزمة، فتُجلب من الموقع
 export const urlOf = (p) => native() ? CONFIG.site + p : new URL(p, document.baseURI).href;

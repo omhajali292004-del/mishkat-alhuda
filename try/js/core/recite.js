@@ -12,7 +12,9 @@ import { native } from './packs.js';
 
 export const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 /** سبب غياب التسميع بالصوت، بحسب الجهاز */
-export const noSR = native() ? 'خدمة التعرّف على الصوت غير متوفرة في جوالك. ثبّت تطبيق Google أو حدّثه' : 'متصفحك لا يدعم التعرّف على الكلام. استخدم Chrome أو Edge';
+const iPhone = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const noSR = native() ? 'خدمة التعرّف على الصوت غير متوفرة في جوالك. ثبّت تطبيق Google أو حدّثه'
+  : iPhone ? 'التسميع بالصوت على الآيفون يعمل من متصفح Safari، بعد تفعيل الإملاء من الإعدادات، ثم عام، ثم لوحة المفاتيح' : 'متصفحك لا يدعم التعرّف على الكلام. استخدم Chrome أو Edge';
 
 // ---------- التطبيع ----------
 const STOP_MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF\u0640]/g;
@@ -160,7 +162,7 @@ export function createReciter(words, cb = {}) {
       update(interim);
     };
     recog.onerror = (e) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { cb.onState?.(false, native() && e.error !== 'not-allowed' ? noSR : `اسمح بالوصول إلى الميكروفون من إعدادات ${native() ? 'الجوال' : 'المتصفح'}`); stop(); }
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stop(); cb.onState?.(false, (native() || iPhone) && e.error !== 'not-allowed' ? noSR : `اسمح بالوصول إلى الميكروفون من إعدادات ${native() ? 'الجوال' : 'المتصفح'}`); }
       else if (e.error === 'network') cb.onState?.(listening, 'التعرّف على الكلام يحتاج اتصالاً بالإنترنت');
     };
     recog.onend = () => {

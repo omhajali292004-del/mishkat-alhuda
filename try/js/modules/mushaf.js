@@ -439,7 +439,7 @@ export async function mount(view, ctx) {
         if (page < 604) { $('#rcState', view).textContent = 'أحسنت — الصفحة التالية…'; setTimeout(async () => { page = duo() ? cu * 2 + 3 : page + 1; await render(1); setupRecitePage(null); startMic(); }, 700); }
         else stopMic('ختمت المصحف — تقبّل الله');
       },
-      onState: (on, msg) => { if (!$('#rcState', view)) return; if (msg) $('#rcState', view).textContent = msg; if (!on) $('#rcMic', view).classList.remove('rec'); },
+      onState: (on, msg) => { if (!$('#rcState', view)) return; if (msg) $('#rcState', view).textContent = msg; if (!on) { $('#rcMic', view).classList.remove('rec'); clearInterval(rc.timer); rc.timer = null; } },
     });
     paintRecite();
   }

@@ -16,7 +16,7 @@ export async function giveFile(blob, name, { share = false, image = false } = {}
 }
 
 // ---------- النسخة الاحتياطية: كل ما في الجهاز من ورد وختمة وعلامات وتقدّم، في ملف واحد ----------
-const NS = 'mishkat:', SKIP = new Set(['voiceNet', 'simQ2', 'narratorVoice']);
+const NS = 'mishkat-try:', SKIP = new Set(['voiceNet', 'simQ2', 'narratorVoice']);
 export async function backup() {
   const d = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(NS) && !SKIP.has(k.slice(NS.length))) d[k.slice(NS.length)] = localStorage.getItem(k); }
   const r = await giveFile(new Blob([JSON.stringify({ app: 'mishkat', v: 1, at: new Date().toISOString(), d })], { type: 'application/json' }), `mishkat-${todayKey()}.json`);
