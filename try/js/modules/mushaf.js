@@ -12,7 +12,7 @@ import { SR, noSR, createReciter, tick } from '../core/recite.js';
 import { icon } from '../core/icons.js';
 import { wirdToday, markWird } from './khatma.js';
 import { report } from '../core/files.js';
-import { loadFont, words, SURAH_T, JUZ_T, FRAME } from '../core/mfont.js';
+import { loadFont, words, SURAH_T, JUZ_T, frame } from '../core/mfont.js';
 import { encList, encSura, langName, CREDIT } from '../core/enc.js';
 
 // التفاسير العربية المتاحة (spa5k/tafsir_api) — الميسر محلي للعمل دون اتصال
@@ -50,7 +50,7 @@ export async function mount(view, ctx) {
   const saveSt = () => store.set('mushafState', st);
   let page = clamp(store.get('lastPage', 1), 1, 604);
   let sel = null; // {s, a}
-  let playing = null;
+  let playing = null, gone = false;
 
   // معامل التوجيه: p123 أو 2:255
   if (ctx.arg) {
@@ -101,8 +101,8 @@ export async function mount(view, ctx) {
       const nextIsHeader = pg.l[idx + 1]?.[1]?.[0]?.[0] === 2;
       if (center || ws.some(w => w[0] === 2 || w[0] === 3) || (nextIsHeader && ws.length < 8) || (idx === pg.l.length - 1 && ws.length < 6)) d.classList.add('center');
       d.innerHTML = ws.map(w => {
-        if (w[0] === 2) return `<span class="sh" role="heading" aria-level="2">${FRAME}<b>${SURAH_T[w[2] - 1]}</b></span>`;
-        if (w[0] === 3) return `<span class="bism">${esc(txt20[0][0])}</span>`; if (w[0] === 4) return '<span class="rub">۞</span>'; const k = `${w[2]}:${w[3]}`;
+        if (w[0] === 2) return `<span class="sh" role="heading" aria-level="2"><b>${SURAH_T[w[2] - 1]}</b></span>`;
+        if (w[0] === 3) return `<span class="bism" role="img" aria-label="${esc(txt20[0][0])}">﷽</span>`; if (w[0] === 4) return '<span class="rub">۞</span>'; const k = `${w[2]}:${w[3]}`;
         if (w[0] === 1) return `<span class="w end" data-k="${k}">${arNum(w[3])}</span>`; at[k] ??= 0; const x = wordsOf(w[2], w[3])[at[k]++]; return x ? `<span class="w" data-k="${k}">${esc(x)}</span>` : '';
       }).join('');
       lines.appendChild(d);
@@ -126,8 +126,8 @@ export async function mount(view, ctx) {
       const [s, a] = k.split(':').map(Number);
       if (heads.has(s) && !seenS.has(s)) {
         seenS.add(s);
-        html += `<span class="shead">${fontOk ? SURAH_T[s - 1] : `سورة ${esc(SURAHS[s - 1])}`}</span>`;
-        if (s !== 1 && s !== 9) html += `<span class="shead" style="border:0">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</span>`;
+        html += fontOk ? `<span class="shead fr">${frame(760)}<b>${SURAH_T[s - 1]}</b></span>` : `<span class="shead">سورة ${esc(SURAHS[s - 1])}</span>`;
+        if (s !== 1 && s !== 9) html += fontOk ? `<span class="shead bism" role="img" aria-label="${esc(txt20[0][0])}">﷽</span>` : `<span class="shead" style="border:0">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</span>`;
       }
       const ws = fontOk ? wordsOf(s, a).filter(Boolean) : uth[s - 1][a - 1].split(' '); if (fontOk && txt20[s - 1][a - 1][0] === '۞') html += '<span class="rub">۞</span> ';
       html += `${ws.map(w => `<span class="w" data-k="${k}">${esc(w)}</span>`).join(' ')} <span class="end">${fontOk ? arNum(a) : `﴿${arNum(a)}﴾`}</span> `;
@@ -138,41 +138,40 @@ export async function mount(view, ctx) {
 
   // أكبر خط يسعه عرض الشاشة وارتفاعها معاً؛ وفي الوضع العرضي على الجوال تُملأ بعرضها وتُمرَّر
   // عرض السطر المعتاد ١٧ ضعفاً من حجم الخط: الأطول يُضمّ قليلاً والأقصر يُبسط قليلاً، والباقي فراغ متساوٍ بين الكلمات
-  const EM = 17, GAP = .2;
+  const EM = 17, GAP = .2, cx = document.createElement('canvas').getContext('2d'), WD = new Map(), wide = (t, b) => { const k = b ? '﷽' : t; if (!WD.has(k)) { cx.font = b ? "100px 'Amiri Quran'" : "100px 'Hafs'"; WD.set(k, cx.measureText(k).width / 100 * (b ? 1.08 : 1)); } return WD.get(k); };
   function fit(el) {
     const L = el.querySelector('.mlines'); if (!L) return; const slot = el.parentElement;
     if (el.classList.contains('fallback')) { let f = Math.min(30, el.clientWidth / 13); const x = L.querySelector('.ftext'); do { x.style.fontSize = `${f}px`; f -= .7; } while (!land() && x.scrollHeight > L.clientHeight + 2 && f > 11); return; }
     const W = el.clientWidth - 2 * (land() && !duo() ? Math.max(18, el.clientWidth * .05) : Math.max(10, el.clientWidth * .03)), H = slot.clientHeight - 62, open = el.classList.contains('open'), long = land() && !duo(); if (W < 50) return;
-    const M = [...L.children].filter(l => !l.querySelector('.sh')); if (!el._em) { L.style.cssText = 'font-size:40px;width:max-content'; M.forEach(l => { l.style.cssText = `grid-row:${l.style.gridRow}`; let a = 0; for (const c of l.children) a += c.offsetWidth; l._n = a / 40 + GAP * (l.children.length - 1); }); el._em = Math.max(...M.map(l => l._n)); }
+    const M = [...L.children].filter(l => !l.querySelector('.sh')); if (!el._em) { M.forEach(l => { let a = 0; for (const c of l.children) a += wide(c.textContent, c.className === 'bism'); l._n = a + GAP * (l.children.length - 1); }); el._em = Math.max(...M.map(l => l._n)); }
     const em = open ? el._em * 1.12 : EM, fs = open ? Math.min(W / em, H / 16) : long ? W / em : Math.min(W / em, H / 15 / 1.62), lw = open ? Math.min(W, fs * em) : fs * em, rh = open ? fs * 2.05 : long ? fs * 2.05 : Math.min(H / 15, fs * 2.5);
     L.style.cssText = `font-size:${fs}px;width:${lw}px;grid-auto-rows:${rh}px;--rh:${rh}px`;
+    L.querySelectorAll('.sh').forEach(h => { const A = lw / (rh * .96) * 104; if (h._a !== Math.round(A)) { h._a = Math.round(A); h.querySelector('svg')?.remove(); h.insertAdjacentHTML('afterbegin', frame(A)); } });
     for (const l of M) { const r = (open ? em : EM) / l._n; if (r > 1.6) l.classList.add('center'); const c = l.classList.contains('center'), sx = Math.min(c ? 1 : 1.08, Math.max(.87, r)), z = Math.min(1, r / .87); l.style.cssText = `grid-row:${l.style.gridRow};font-size:${z}em;width:${(100 / sx).toFixed(2)}%;transform:scaleX(${sx.toFixed(4)})`; }
   }
 
   // ---------- مسرح التقليب ----------
-  const slots = new Map(); let cu = 0, prog = 0, raf = 0, rendering = 0;
-  async function fill(u) {
-    const sl = slots.get(u); if (!sl || sl._st) return; sl._st = 1; const ns = pagesOf(u).filter(n => n >= 1 && n <= 604);
-    const ok = fontOk ||= await loadFont(); if (slots.get(u) !== sl) return;
-    sl.innerHTML = ''; ns.forEach((n, i) => sl.appendChild((ok ? pageEl : fallbackEl)(n, ns.length < 2 ? 'single' : i ? 'left' : 'right'))); sl.classList.remove('wait'); sl._st = ok ? 2 : 0; $$('.mpage', sl).forEach(fit); if (u === cu) { mark(); if (sl._ready) sl._ready(); }
+  // الصفحات متجاورة في شريط واحد يحرّكه نظام الجوال نفسه، فتمشي مع الإصبع كصفحات التطبيقات؛ ولا يُبنى إلا ما حول الصفحة الحالية
+  const slots = new Map(), GUT = 26; let all = [], cu = 0, quiet = 0, moving = 0, later = 0, waiters = [];
+  const step = () => spread.clientWidth + GUT, idx = () => clamp(Math.round(Math.abs(spread.scrollLeft) / step()), 0, maxU());
+  function strip() { all = Array.from({ length: maxU() + 1 }, () => { const d = document.createElement('div'); d.className = 'mslot'; return d; }); slots.clear(); spread.replaceChildren(...all); }
+  function fill(u) {
+    const sl = all[u]; if (!sl || slots.has(u)) return; const ns = pagesOf(u).filter(n => n >= 1 && n <= 604); slots.set(u, sl); sl._st = fontOk ? 2 : 0;
+    sl.replaceChildren(...ns.map((n, i) => (fontOk ? pageEl : fallbackEl)(n, ns.length < 2 ? 'single' : i ? 'left' : 'right'))); $$('.mpage', sl).forEach(fit);
   }
-  function ensure() {
-    for (const [u, el] of slots) if (Math.abs(u - cu) > 2) { el.remove(); slots.delete(u); }
-    for (const o of [0, 1, -1, 2, -2]) { const u = cu + o; if (u < 0 || u > maxU()) continue; if (!slots.has(u)) { const d = document.createElement('div'); d.className = 'mslot wait'; d.innerHTML = '<i class="mz-spin"></i>'; slots.set(u, d); spread.append(d); } if (!o) fill(u); }
-    Promise.resolve(slots.get(cu)?._st === 2 || fill(cu)).then(() => { for (const o of [1, -1, 2]) fill(cu + o); });
-    place();
+  function ensure() {   // الحالية فوراً، وما حولها واحدة واحدة حتى لا تتأخر الحركة
+    for (const [u, el] of slots) if (Math.abs(u - cu) > 3) { el.replaceChildren(); slots.delete(u); }
+    fill(cu); fill(cu + 1); fill(cu - 1); clearTimeout(later); const more = [2, -2, 3], next = () => { if (gone) return; const o = more.shift(); if (o == null) return; fill(cu + o); later = setTimeout(next, 30); }; later = setTimeout(next, 60);
   }
-  // للأمام: الصفحة الحالية تُسحب يميناً مع الإصبع وتنكشف التي تحتها. للخلف: السابقة تعود من اليمين فوق الحالية
-  function place() {
-    const W = root.clientWidth; for (const [u, el] of slots) { const o = u - cu; let x = null, z = 1, dim = 0;
-      if (!o) { x = prog >= 0 ? prog * W : prog * W * .22; z = prog >= 0 ? 3 : 1; dim = prog < 0 ? -prog * .22 : 0; } else if (o === 1 && prog > 0) { x = -(1 - prog) * W * .22; z = 1; dim = (1 - prog) * .22; } else if (o === -1 && prog < 0) { x = (1 + prog) * W; z = 3; }
-      el.style.visibility = x == null ? 'hidden' : ''; if (x != null) { el.style.transform = `translate3d(${x}px,0,0)`; el.style.zIndex = z; el.style.setProperty('--dim', dim.toFixed(3)); el.classList.toggle('lift', z === 3 && prog !== 0); } }
-  }
-  function settle(to, v0 = 0) {   // نابض مخمّد يكمل حركة الإصبع
-    cancelAnimationFrame(raf); if (matchMedia('(prefers-reduced-motion: reduce)').matches) { prog = 0; if (to) { cu += to; synced(); } place(); return; }
-    let v = v0, last = performance.now(); const step = (now) => { let dt = Math.min(.032, (now - last) / 1000); last = now; for (let i = 0; i < 4; i++) { const h = dt / 4, a = -260 * (prog - to) - 31 * v; v += a * h; prog += v * h; } if (Math.abs(prog - to) < .002 && Math.abs(v) < .04) { prog = 0; raf = 0; if (to) { cu += to; synced(); } place(); return; } place(); raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step);
-  }
-  function synced() { page = duo() ? cu * 2 + 1 : cu + 1; ensure(); info(); if (rc.on) afterTurn?.(); }
+  function jump(u) { cu = u; ensure(); spread.style.scrollSnapType = 'none'; spread.scrollTo({ left: -u * step(), behavior: 'instant' }); requestAnimationFrame(() => { spread.style.scrollSnapType = ''; }); }
+  function synced() { page = duo() ? cu * 2 + 1 : cu + 1; info(); if (rc.on) afterTurn?.(); }
+  function rest() { moving = 0; if (spread.hidden || !spread.clientWidth) return; const u = idx(); if (u !== cu) { cu = u; ensure(); } if (unitOf(page) !== cu) synced(); waiters.splice(0).forEach(r => r()); }
+  spread.addEventListener('scroll', () => {
+    if (spread.hidden || !spread.clientWidth) return; if (!moving) { moving = 1; if (!pop.hidden) { hidePop(); } } if (g) { clearTimeout(g.lp); g.ax = 'x'; }
+    const u = idx(); if (u !== cu) { cu = u; ensure(); } clearTimeout(quiet); quiet = setTimeout(rest, 110);
+  }, { passive: true });
+  spread.addEventListener('scrollend', () => { clearTimeout(quiet); rest(); });
+  const slide = (u) => { const w = new Promise(r => { waiters.push(r); setTimeout(r, 900); }); spread.scrollTo({ left: -u * step(), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); clearTimeout(quiet); quiet = setTimeout(rest, 700); return w; };
   let afterTurn = null;
   function info() {
     const fk = firstOf(page), jz = pj[fk[2] - 1][fk[3] - 1][1]; $('#mSurahName', view).textContent = `سورة ${SURAHS[fk[2] - 1]}`; $('#mInfo', view).textContent = `صفحة ${arNum(page)}، الجزء ${arNum(jz)}`; $('#mSlide', view).value = page; store.set('lastPage', page); hidePop();
@@ -181,14 +180,11 @@ export async function mount(view, ctx) {
   }
   async function render(dir = 0) {
     if (st.mode === 'text') { info(); textGo(page); return; }
-    const u = unitOf(page); cancelAnimationFrame(raf); raf = 0;
-    if (dir && Math.abs(u - cu) === 1 && slots.get(u)) { prog = 0; await new Promise(r => { const chk = () => (cu === u && !raf ? r() : requestAnimationFrame(chk)); settle(u - cu); chk(); }); }
-    else { prog = 0; cu = u; for (const [, el] of slots) el.remove(); slots.clear(); ensure(); info(); }
-    const sl = slots.get(cu); if (sl && sl._st !== 2) await Promise.race([new Promise(r => { sl._ready = r; }), new Promise(r => setTimeout(r, 9000))]);
+    if (all.length !== maxU() + 1) strip(); const u = unitOf(page); if (dir && Math.abs(u - cu) === 1 && slots.get(u)) { info(); await slide(u); } else { jump(u); info(); }
     if (rc.on && rc.spans.length && !rc.spans[0].sp.isConnected) { const was = rc.rec?.listening; setupRecitePage(null); if (was) startMic(); }
     mark();
   }
-  const go = (d) => { const u = cu + d; if (u < 0 || u > maxU()) return; if (st.mode === 'text') return goto(page + d); if (raf) { cancelAnimationFrame(raf); raf = 0; cu += Math.round(prog); prog = 0; synced(); } settle(d); };
+  const go = (d) => { if (st.mode === 'text') return goto(page + d); const u = cu + d; if (u >= 0 && u <= maxU()) { fill(u); slide(u); } };
   const goto = (p) => { page = clamp(p, 1, 604); return render(0); };
 
   // ---------- الوضع النصّي بخط كبير ----------
@@ -235,19 +231,15 @@ export async function mount(view, ctx) {
   const addBm = (s, a) => { const bm = store.get('bookmarks', []).filter(b => !(b.s === s && b.a === a)); bm.unshift({ s, a, page, at: Date.now() }); store.set('bookmarks', bm.slice(0, 100)); toast('حُفظت العلامة'); };
   // إيماءات: سحب للتقليب، لمسة لإظهار الأدوات، ضغط مطوّل لأدوات الآية
   let g = null;
-  const down = (e) => { if (e.button || e.target.closest?.('[data-retry]')) return; const w = e.target.closest?.('.w'); g = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, p0: raf ? prog : 0, h: [[performance.now(), e.clientX]], w }; if (raf) { cancelAnimationFrame(raf); raf = 0; g.ax = 'x'; } g.lp = w && setTimeout(() => { if (g && !g.ax) { g.lpd = 1; press(w); } }, 420); };
-  const move = (e) => {
-    if (!g || e.pointerId !== g.id) return; const dx = e.clientX - g.x, dy = e.clientY - g.y;
-    if (!g.ax && Math.hypot(dx, dy) > 9) { clearTimeout(g.lp); g.ax = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; if (g.ax === 'x' && !g.lpd && st.mode === 'page') { try { spread.setPointerCapture(e.pointerId); } catch {} hidePop(); } }
-    if (g.ax === 'x' && !g.lpd && st.mode === 'page') { let p = g.p0 + dx / root.clientWidth; if ((p > 0 && cu >= maxU()) || (p < 0 && cu <= 0)) p *= .22; prog = clamp(p, -1, 1); g.h.push([performance.now(), e.clientX]); if (g.h.length > 5) g.h.shift(); place(); }
-  };
+  const down = (e) => { if (e.button || e.target.closest?.('[data-retry]')) return; const w = e.target.closest?.('.w'); g = { x: e.clientX, y: e.clientY, id: e.pointerId, m: e.pointerType === 'mouse' }; if (w && !moving) g.lp = setTimeout(() => { if (g && !g.ax) { g.lpd = 1; press(w); } }, 420); };
+  const move = (e) => { if (!g || e.pointerId !== g.id || g.ax) return; if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 9) { clearTimeout(g.lp); g.ax = 'x'; } };
   const upEv = (e) => {
-    if (!g || e.pointerId !== g.id) return; clearTimeout(g.lp); const q = g; g = null; if (q.lpd) return;
-    if (q.ax === 'x' && st.mode === 'page') { const [t0, x0] = q.h[0], v = (e.clientX - x0) / Math.max(8, performance.now() - t0) * 1000 / root.clientWidth; let to = 0; if (Math.abs(prog) > .3 || Math.abs(v) > .55) to = Math.sign(Math.abs(v) > .55 ? v : prog); if (to && (Math.sign(prog) !== to || cu + to < 0 || cu + to > maxU())) to = 0; settle(to, clamp(v, -6, 6)); return; }
-    if (!q.ax && e.type === 'pointerup') { if (!pop.hidden) { hidePop(); sel = null; mark(); return; } if (rc.on) return; chrome(); }
+    if (!g || e.pointerId !== g.id) return; clearTimeout(g.lp); const q = g; g = null; if (q.lpd || e.type !== 'pointerup') return;
+    if (q.ax) { const dx = e.clientX - q.x; if (q.m && st.mode === 'page' && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(e.clientY - q.y)) go(Math.sign(dx)); return; }
+    if (moving) return; if (!pop.hidden) { hidePop(); sel = null; mark(); return; } if (rc.on) return; chrome();
   };
   for (const el of [spread, textBox]) { el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', upEv); el.addEventListener('pointercancel', upEv); el.addEventListener('contextmenu', e => { e.preventDefault(); const w = e.target.closest?.('.w'); if (w && e.pointerType === 'mouse') press(w); }); }
-  spread.addEventListener('click', async (e) => { const b = e.target.closest('[data-retry]'); if (!b) return; b.disabled = true; b.querySelector('span').textContent = 'جارٍ التنزيل…'; for (const [, sl] of slots) sl._st = 0; fontOk = await loadFont(); if (fontOk) { root.classList.add('hafs'); ensure(); } else if (b.isConnected) { b.disabled = false; b.querySelector('span').textContent = 'لم يصل الخط. تأكد من النت وأعد المحاولة'; } });
+  spread.addEventListener('click', async (e) => { const b = e.target.closest('[data-retry]'); if (!b) return; b.disabled = true; b.querySelector('span').textContent = 'جارٍ التنزيل…'; fontOk = await loadFont(); if (fontOk) { root.classList.add('hafs'); slots.clear(); ensure(); mark(); } else if (b.isConnected) { b.disabled = false; b.querySelector('span').textContent = 'لم يصل الخط. تأكد من النت وأعد المحاولة'; } });
   const shade = $('#mzShade', view), openSheet = () => { $('#side', view).classList.add('open'); shade.hidden = false; }, closeSheet = () => { $('#side', view)?.classList.remove('open'); shade.hidden = true; }; shade.onclick = closeSheet;
 
   // ---------- اللوحة الجانبية: تفسير/ترجمة/أسباب نزول/تلاوة ----------
@@ -517,7 +509,7 @@ export async function mount(view, ctx) {
   $('#mPlayPage', view).onclick = () => { if (P.isPlaying()) return P.stop(); const f = sel && visible(pj[sel.s - 1][sel.a - 1][0]) ? [0, 0, sel.s, sel.a] : firstOf(page); P.playRange(f[2], f[3], 0, { toEndOfSurah: true, flow: true }); chrome(false); };
   const onKey = (e) => { if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return; if (e.key === 'ArrowLeft') go(1); if (e.key === 'ArrowRight') go(-1); if (e.key === 'Escape') closeSheet(); };
   document.addEventListener('keydown', onKey);
-  let lw = 0, lh = 0; const ro = new ResizeObserver(() => { const w = root.clientWidth, h = spread.clientHeight; if (Math.abs(w - lw) < 2 && Math.abs(h - lh) < 2) return; const first = !lw; lw = w; lh = h; root.classList.toggle('land', land()); root.classList.toggle('duo', duo()); if (first || st.mode === 'text') return; const k = [...slots.keys()].length && unitOf(page) === cu; if (k) { slots.forEach(s => $$('.mpage', s).forEach(fit)); mark(); } else render(0); place(); });
+  let lw = 0, lh = 0; const ro = new ResizeObserver(() => { const w = root.clientWidth, h = spread.clientHeight; if (Math.abs(w - lw) < 2 && Math.abs(h - lh) < 2) return; const first = !lw; lw = w; lh = h; root.classList.toggle('land', land()); root.classList.toggle('duo', duo()); if (first || st.mode === 'text') return; if (all.length !== maxU() + 1) { render(0); return; } spread.scrollTo({ left: -unitOf(page) * step(), behavior: 'instant' }); slots.forEach(x => $$('.mpage', x).forEach(fit)); mark(); });
   root.classList.toggle('land', land()); root.classList.toggle('duo', duo()); ro.observe(spread);
 
   root.classList.toggle('hafs', !!fontOk); skin(); setMode(st.mode); await render(0); renderSide(); if (sel) mark();
@@ -525,6 +517,6 @@ export async function mount(view, ctx) {
   setTimeout(() => { if (document.body.contains(root) && !rc.on) chrome(false); }, 3200);
   if (ctx.arg === 'recite' && SR) enterRecite();
   // لا تنطفئ الشاشة أثناء القراءة
-  let lock = null, gone = false; const awake = async () => { try { if (!gone && navigator.wakeLock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); if (gone) lock.release(); } } catch { /* لا يدعمه المتصفح */ } }; awake(); document.addEventListener('visibilitychange', awake);
-  return () => { gone = true; document.removeEventListener('visibilitychange', awake); lock?.release?.()?.catch?.(() => {}); cancelAnimationFrame(raf); ro.disconnect(); rc.rec?.stop(); clearInterval(rc.timer); document.body.classList.remove('mz-on', 'reciting'); document.removeEventListener('keydown', onKey); document.removeEventListener('mishkat:ayah', onAyah); };
+  let lock = null; const awake = async () => { try { if (!gone && navigator.wakeLock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); if (gone) lock.release(); } } catch { /* لا يدعمه المتصفح */ } }; awake(); document.addEventListener('visibilitychange', awake);
+  return () => { gone = true; document.removeEventListener('visibilitychange', awake); lock?.release?.()?.catch?.(() => {}); clearTimeout(later); clearTimeout(quiet); ro.disconnect(); rc.rec?.stop(); clearInterval(rc.timer); document.body.classList.remove('mz-on', 'reciting'); document.removeEventListener('keydown', onKey); document.removeEventListener('mishkat:ayah', onAyah); };
 }

@@ -25,6 +25,6 @@ export function encSura(key, s, v) {
   })(); mem.set(id, p); p.catch(() => mem.delete(id)); return p;
 }
 const names = (() => { try { return new Intl.DisplayNames(['ar'], { type: 'language' }); } catch { return null; } })();
-const EXTRA = { ceb: 'السيبوانية (بيسايا)', mdh: 'الماغويندانية', nqo: 'أنكو', mos: 'الموسية', ak: 'الأكانية (أسانتي)', aa: 'العفرية', rn: 'الكيروندية' };
+const EXTRA = { ceb: 'السيبوانية (بيسايا)', mdh: 'الماغويندانية', nqo: 'أنكو', mos: 'الموسية', ak: 'الأكانية (أسانتي)', aa: 'العفرية', rn: 'الكيروندية', ff: 'الفولانية' };
 export const langName = (iso) => { if (EXTRA[iso]) return EXTRA[iso]; try { const n = names?.of(iso); return n && n !== iso ? n : iso; } catch { return iso; } };
 export const CREDIT = '<a class="lnk" href="https://quranenc.com" target="_blank" rel="noopener">موسوعة القرآن الكريم QuranEnc.com</a>';
