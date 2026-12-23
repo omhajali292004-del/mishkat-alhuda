@@ -1,5 +1,5 @@
 // عامل الخدمة: يجعل النواة والبيانات المحلية متاحة دون اتصال
-const CORE = 'mishkat-try-v53';
+const CORE = 'mishkat-try-v54';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/main.css', 'css/grand.css',
   'assets/icon.svg', 'assets/fonts/amiri-400.woff2', 'assets/fonts/amiri-700.woff2', 'assets/fonts/amiri-quran.woff2', 'assets/fonts/hafs-20.woff2',
@@ -26,14 +26,15 @@ const ASSETS = [
   'js/modules/sim3d-crowd.js', 'js/modules/sim3d-dress.js', 'js/modules/sim3d-explore.js', 'js/modules/sim3d-fx.js', 'js/modules/sim3d-human.js',
   'js/modules/sim3d-ihram.js', 'js/modules/sim3d-janazah.js', 'js/modules/sim3d-moves.js', 'js/modules/sim3d-musalli.js', 'js/modules/sim3d-pilgrim.js',
   'js/modules/sim3d-poses.js', 'js/modules/sim3d-prayer.js', 'js/modules/sim3d-rites.js', 'js/modules/sim3d-salah.js', 'js/modules/sim3d-sisters.js',
-  'js/modules/sim3d-sites.js', 'js/modules/sim3d-tayammum.js', 'js/modules/sim3d-wudu.js', 'js/modules/sim3d.js', 'js/modules/tajweed.js',
-  'js/modules/tasbih.js', 'js/modules/test.js', 'js/modules/times.js', 'js/modules/zad.js', 'js/modules/zakat.js',
-  'js/workers/cloth.js', 'vendor/adhan.esm.min.js', 'vendor/three/addons/OrbitControls.js', 'vendor/three/addons/PointerLockControls.js', 'vendor/three/addons/environments/RoomEnvironment.js',
-  'vendor/three/addons/libs/draco/gltf/draco_decoder.wasm', 'vendor/three/addons/libs/draco/gltf/draco_wasm_wrapper.js', 'vendor/three/addons/loaders/DRACOLoader.js', 'vendor/three/addons/loaders/GLTFLoader.js', 'vendor/three/addons/loaders/HDRLoader.js',
-  'vendor/three/addons/utils/BufferGeometryUtils.js', 'vendor/three/addons/utils/SkeletonUtils.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js', 'data/quran/asbab-ar.json',
-  'data/quran/hafs.json', 'data/quran/meta.json', 'data/quran/mushaf-pages.json', 'data/quran/pagejuz.json', 'data/quran/simple.json',
-  'data/quran/tafsir-muyassar.json', 'data/quran/uthmani.json', 'data/voice.json', 'data/packs.json', 'data/azkar.json',
-  'data/mutun/index.json', 'data/hadith/index.json', 'data/hadith/nawawi.json', 'data/hadith/qudsi.json', 'data/atlas/world.json',
+  'js/modules/sim3d-sites.js', 'js/modules/sim3d-tayammum.js', 'js/modules/sim3d-walk.js', 'js/modules/sim3d-wudu.js', 'js/modules/sim3d.js',
+  'js/modules/tajweed.js', 'js/modules/tasbih.js', 'js/modules/test.js', 'js/modules/times.js', 'js/modules/zad.js',
+  'js/modules/zakat.js', 'js/workers/cloth.js', 'vendor/adhan.esm.min.js', 'vendor/three/addons/OrbitControls.js', 'vendor/three/addons/PointerLockControls.js',
+  'vendor/three/addons/environments/RoomEnvironment.js', 'vendor/three/addons/libs/draco/gltf/draco_decoder.wasm', 'vendor/three/addons/libs/draco/gltf/draco_wasm_wrapper.js', 'vendor/three/addons/loaders/DRACOLoader.js', 'vendor/three/addons/loaders/GLTFLoader.js',
+  'vendor/three/addons/loaders/HDRLoader.js', 'vendor/three/addons/utils/BufferGeometryUtils.js', 'vendor/three/addons/utils/SkeletonUtils.js', 'vendor/three/three.core.js', 'vendor/three/three.module.js',
+  'data/quran/asbab-ar.json', 'data/quran/hafs.json', 'data/quran/meta.json', 'data/quran/mushaf-pages.json', 'data/quran/pagejuz.json',
+  'data/quran/simple.json', 'data/quran/tafsir-muyassar.json', 'data/quran/uthmani.json', 'data/voice.json', 'data/packs.json',
+  'data/azkar.json', 'data/mutun/index.json', 'data/hadith/index.json', 'data/hadith/nawawi.json', 'data/hadith/qudsi.json',
+  'data/atlas/world.json',
 ];
 self.addEventListener('install', e => e.waitUntil(caches.open(CORE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('mishkat-try') && k !== CORE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

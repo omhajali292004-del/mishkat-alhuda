@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Human, track } from './sim3d-human.js';
-import { flows } from './sim3d-salah.js';
+import { flows, VIA } from './sim3d-salah.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp;
 const mirV = (v) => [-v[0], v[1], v[2]], mir = (h) => { const o = { ...h }; for (const k of ['c', 'w', 'f', 'p', 'e']) if (o[k]) o[k] = mirV(o[k]); return o; };
@@ -15,10 +15,11 @@ const LR = { a: [.105, .075, .0], f: [.12, 0, -1], k: [.08, 0, -1] }, LL = { a: 
 const DOWN = { w: [.285, .905, -.04], f: [-.02, -1, -.10], p: [-1, .02, -.18], s: 'rest', e: [.9, -.3, .8] };
 const Lq = { c: [.026, 1.226, -.226], f: [1, -.14, -.05], p: [-.06, -.02, 1], s: 'soft', e: [-.75, -1, .30] };
 const Rq = { c: [-.046, 1.258, -.264], f: [-1, -.02, .06], p: [.10, -.04, 1], s: 'wrap', e: [.75, -1, .30] };
-const UPR = { c: [.250, 1.520, -.165], f: [-.03, 1, -.06], p: [-.05, .04, -1], s: 'flat', e: [.95, -1, .15] };
+const UPR = { c: [.250, 1.520, -.185], f: [-.03, 1, -.10], p: [-.05, .08, -1], s: 'flat', e: [.50, -1, .22] };
 const BASE = { hips: [0, .99, .02], hipsR: [0, 0, 0], spine: [0, 0, 0], neck: [-.10, 0, 0], legR: LR, legL: LL, R: DOWN, L: mir(DOWN), first: 'L' };
 const QABD = { neck: [-.30, 0, 0], R: Rq, L: Lq }, TAK = { neck: [-.10, 0, 0], R: UPR, L: mir(UPR) };
-const takbir = (from) => [[0, { ...BASE, ...from }], [.5, from], [1.35, TAK], [1.75, TAK], [2.75, QABD]];
+const FOLD = { neck: [-.20, 0, 0], R: VIA.fold, L: mir(VIA.fold) }, RISE = { neck: [-.12, 0, 0], R: VIA.rise, L: mir(VIA.rise) };
+const takbir = (from) => [[0, { ...BASE, ...from }], [.5, from], [.94, from === QABD ? FOLD : RISE], [1.35, TAK], [1.75, TAK], [2.26, FOLD], [2.75, QABD]];
 const KEYS = {
   place: [[0, BASE], [9, { ...BASE, neck: [-.16, 0, 0] }]],
   t1: takbir({ neck: [-.14, 0, 0], R: DOWN, L: mir(DOWN) }), t2: takbir(QABD), t3: takbir(QABD), t4: takbir(QABD),

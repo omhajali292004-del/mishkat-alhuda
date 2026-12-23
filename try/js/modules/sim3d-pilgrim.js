@@ -8,7 +8,7 @@ import { Human, SHAPES, clothMaterial } from './sim3d-human.js';
 import { Dress } from './sim3d-dress.js';
 import { POSE, MOVE, flow } from './sim3d-salah.js';
 import { P } from './sim3d-poses.js';
-import { MIX } from './sim3d-assets.js';
+import { MOTION } from './sim3d-walk.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, Qt = () => new THREE.Quaternion();
 const mv = (v) => [-v[0], v[1], v[2]], mir = (h) => { const o = { ...h }; for (const k of ['c', 'f', 'p', 'e', 'a', 'u', 'k']) if (o[k]) o[k] = mv(o[k]); return o; }, ez = (k) => k * k * (3 - 2 * k);
@@ -27,7 +27,7 @@ const NP = {
 const KEY = new Map([[P.stand, 'stand'], [P.dua, 'dua'], [P.ishara, 'ishara'], [P.istilam, 'istilam'], [P.reach, 'reach'], [P.cupHold, 'cupHold'], [P.drink, 'drink'], [P.throw0, 'throw0'], [P.throw1, 'throw1'], [P.takbir, '*takbir'], [P.qabd, '*qabd'], [P.itidal, '*qabd'], [P.ruku, '*ruku'], [P.kneel, '*kneel'], [P.sujud, '*sujud'], [P.jalsa, '*jalsa'], [P.sit, '*jalsa'], [P.tashahhud, 'tash'], [P.tawarruk, '*tawarruk'], [P.taslimR, 'taR'], [P.taslimL, 'taL']]);
 const TASH = { ...POSE.jalsa, R: { ...POSE.jalsa.R, c: [POSE.jalsa.R.c[0], POSE.jalsa.R.c[1] + .014, POSE.jalsa.R.c[2] - .012], f: [-.03, -.20, -1], p: [-.80, -.62, .10], s: 'point' } }; Object.assign(NP, { tash: TASH, taR: { ...TASH, neck: [-.10, -1.12, 0] }, taL: { ...TASH, neck: [-.10, 1.12, 0] } });
 const poseOf = (p) => { const k = KEY.get(p) || 'stand'; return k[0] === '*' ? POSE[k.slice(1)] : NP[k]; };
-const EDGE = { 'takbir>qabd': ['takbir', 1.18], 'qabd>ruku': ['ruku', 0], 'ruku>qabd': ['rise', 0], 'qabd>sujud': ['down', 0], 'sujud>jalsa': ['sit', 0], 'sujud>tash': ['sit', 0], 'jalsa>sujud': ['again', 0], 'sujud>qabd': ['up', 0] };
+const EDGE = { 'stand>takbir': ['takbir', 0, 1.18], 'stand>qabd': ['takbir', 0], 'takbir>qabd': ['takbir', 1.18], 'qabd>ruku': ['ruku', 0], 'ruku>qabd': ['rise', 0], 'qabd>sujud': ['down', 0], 'sujud>jalsa': ['sit', 0], 'sujud>tash': ['sit', 0], 'jalsa>sujud': ['again', 0], 'sujud>qabd': ['up', 0] };
 
 // ---------- المزج بين وضعيتين ----------
 const num = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k), sh = (s) => (typeof s === 'string' ? SHAPES[s] || SHAPES.rest : s), nz = (a) => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
@@ -36,10 +36,10 @@ function frame(f, p) { const F = V3(...f).normalize(), N = V3(...p); N.addScaled
 function hand(a, b, k) { const q = frame(a.f, a.p).slerp(frame(b.f, b.p), k), A = sh(a.s), B = sh(b.s), z = -.05 * Math.sin(Math.PI * k) * Math.min(1, Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1], a.c[2] - b.c[2]) * 2); return { c: num(a.c, b.c, k).map((v, i) => (i === 2 ? v + z : v)), f: V3(1, 0, 0).applyQuaternion(q).toArray(), p: V3(0, 1, 0).applyQuaternion(q).toArray(), s: A.map((r, i) => num(r, B[i], k)), e: num(nz(a.e), nz(b.e), k) }; }
 const mixP = (a, b, k) => ({ first: 'L', hips: num(a.hips, b.hips, k), hipsR: num(a.hipsR || [0, 0, 0], b.hipsR || [0, 0, 0], k), spine: num(a.spine, b.spine, k), neck: num(a.neck, b.neck, k), legR: leg(a.legR, b.legR, k), legL: leg(a.legL, b.legL, k), R: hand(a.R, b.R, k), L: hand(a.L, b.L, k) });
 
-// ---------- مشي حقيقي (التقاط حركة) على هذا الجسم ----------
+// ---------- المشي على هذا الجسم (حركة sim3d-walk.js) ----------
 const FLIP = Qt().setFromAxisAngle(V3(0, 1, 0), Math.PI), DOWN = V3(0, -1, 0);
 function gait(rig, name) {
-  const d = MIX()?.[name]; if (!d) return null; const r = rig.rest, inv = FLIP.clone().invert(), n = d.n, out = [], J = Object.keys(d.q), C = {}, rs = {}; for (const j of J) { rs[j] = Qt().fromArray(d.rest[j]); C[j] = /^(arm|fore)/.test(j) ? Qt().setFromUnitVectors(DOWN, V3(0, 0, -1).applyQuaternion(rs[j]).applyQuaternion(FLIP).normalize()) : Qt(); }
+  const d = MOTION[name]; const r = rig.rest, inv = FLIP.clone().invert(), n = d.n, out = [], J = Object.keys(d.q), C = {}, rs = {}; for (const j of J) { rs[j] = Qt().fromArray(d.rest[j]); C[j] = /^(arm|fore)/.test(j) ? Qt().setFromUnitVectors(DOWN, V3(0, 0, -1).applyQuaternion(rs[j]).applyQuaternion(FLIP).normalize()) : Qt(); }
   const len = (a, b) => r[a].distanceTo(r[b]), hx = V3(); const kH = .99 / (d.height || 1.04);
   for (let i = 0; i < n; i++) {
     const G = {}; for (const j of J) G[j] = FLIP.clone().multiply(Qt().fromArray(d.q[j], i * 4)).multiply(rs[j].clone().invert()).multiply(inv).multiply(C[j]);
@@ -119,7 +119,7 @@ export class Pilgrim {
   now(p) { this.key = KEY.get(p) || 'stand'; this.cur = poseOf(p); this.tr = null; this.walkK = 0; this.h.pose(this.cur); this.cloth.w = 1; this.clo = null; this.rest(this.key); this.sync(); }
   pose(p, d = .8) {
     const key = KEY.get(p) || 'stand', from = clean(this.key), to = clean(key); if (key === this.key && !this.walkK && !this.tr) return; const free = !this.walkK && !this.tr, E = free && EDGE[`${from}>${to}`], tgt = poseOf(p), C = this.cloth; C.mark(); this.ct = 0;
-    if (E) { const f = flow(MOVE[E[0]][2], SHAPES), a = E[1], end = f.end, last = f(end), sp = Math.max(1, (end - a) / 2.6); this.tr = { d: (end - a) / sp + (to === 'tash' ? .5 : 0), at: (t) => { const u = a + t * sp; return u <= end ? f(u) : mixP(last, tgt, ez(clamp((u - end) / .5, 0, 1))); } }; this.clo = C.has(E[0]) ? (t) => { C.w = Math.min(1, t / .35); C.frame(E[0], a + t * sp); } : (t) => { C.w = Math.min(1, t / .5); }; }
+    if (E) { const f = flow(MOVE[E[0]][2], SHAPES), a = E[1], end = E[2] || f.end, last = f(end), sp = Math.max(1, (end - a) / 2.6); this.tr = { d: (end - a) / sp + (to === 'tash' ? .5 : 0), at: (t) => { const u = a + t * sp; return u <= end ? f(u) : mixP(last, tgt, ez(clamp((u - end) / .5, 0, 1))); } }; this.clo = C.has(E[0]) ? (t) => { C.w = Math.min(1, t / .35); C.frame(E[0], a + t * sp); } : (t) => { C.w = Math.min(1, t / .5); }; }
     else {
       const A = this.snap(); this.tr = { d, at: (t) => mixP(A, tgt, ez(clamp(t / d, 0, 1))) }; const go = free && PRED[to] === from && C.has(to), back = free && PRED[from] === to && C.has(from);
       this.clo = go ? (t) => { const k = ez(clamp(t / d, 0, 1)); C.w = Math.min(1, t / .25); C.frame(to, t < d ? k : 1 + (t - d)); } : back ? (t) => { const k = ez(clamp(t / d, 0, 1)); C.w = Math.min(1, t / .25); if (t < d + .6) C.frame(from, 1 - k); if (t >= d) { if (!this._b) { this._b = 1; C.mark(); } C.w = Math.min(1, (t - d) / .6); C.frame('stand', 0); } } : (t) => { C.w = ez(clamp(t / d, 0, 1)); this.rest(to); }; this._b = 0;

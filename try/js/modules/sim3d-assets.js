@@ -13,6 +13,7 @@ import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patch, cloth } from './sim3d-fx.js';
 import { dressIhram } from './sim3d-ihram.js';
+import { MOTION } from './sim3d-walk.js';
 import { fetchPack } from '../core/packs.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -102,19 +103,12 @@ const OUTFITS = {
 };
 const CLOTHES = ['Izar', 'Rida', 'RidaIdtiba', 'Sandals', 'Thobe', 'Taqiyah', ...BODY];
 
-// ---------------------------------------------------------------------
-//  حركات Mixamo (ممثلون حقيقيون) مُعاد توجيهها إلى هيكل الشخص
-//  البيانات: assets/data/mixamo.json من tools/blender/extract_mixamo.py
-// ---------------------------------------------------------------------
-let MX_ = null;
-export const MIX = () => MX_;
-export function setMixamo(d) { MX_ = d; }
-export const hasMixamo = (n) => !!MX_?.[n];
+// ---------- المشي والوقوف: حركة من تأليفنا (sim3d-walk.js) على هيكل الشخص ----------
 const _Y = new THREE.Vector3(0, 1, 0);
 const _BAX = new THREE.Vector3(0, 0, -1), _I = new THREE.Quaternion();
-const _FLIP = new THREE.Quaternion().setFromAxisAngle(_Y, Math.PI);   // Mixamo يواجه +Z والشخص يواجه -Z
-// خريطة أنماط المشي إلى حركات Mixamo
-const GAIT_MIX = { walk: 'walk1', raml: 'walk1', hurry: 'walk1' };
+const _FLIP = new THREE.Quaternion().setFromAxisAngle(_Y, Math.PI);   // الحركة تواجه +Z والشخص يواجه -Z
+// أنماط المشي كلها من دورة واحدة
+const GAIT = { walk: 'walk1', raml: 'walk1', hurry: 'walk1' };
 
 export class Person {
   /**
@@ -219,16 +213,16 @@ export class Person {
     return clip;
   }
 
-  /** مقطع من حركة Mixamo: G = دوران عالمي نسبي لكل عظمة، يُصحَّح باختلاف وضع الراحة (T-pose مقابل اليدين للأسفل). */
+  /** مقطع من الحركة: G = دوران عالمي نسبي لكل عظمة، يُصحَّح باختلاف وضع الراحة (T-pose مقابل اليدين للأسفل). */
   mixClip(name, { norm = true, loop = true } = {}) {
-    const d = MX_?.[name]; if (!d) return null;
+    const d = MOTION[name]; if (!d) return null;
     const key = 'mix_' + name;
     if (this.clips.has(key)) return this.clips.get(key);
     const n = d.n, dur = norm ? 1 : n / d.fps, times = [], tr = {}, hp = [];
     const q = new THREE.Quaternion(), r = new THREE.Quaternion(), rest = {}, C = {}, G = {};
     for (const j of JOINTS) {
       rest[j] = new THREE.Quaternion(...d.rest[j]);
-      const dm = _BAX.clone().applyQuaternion(rest[j]).applyQuaternion(_FLIP);   // اتجاه العظمة في وضع راحة Mixamo (محور Y في Blender = ‎-Z هنا)
+      const dm = _BAX.clone().applyQuaternion(rest[j]).applyQuaternion(_FLIP);   // اتجاه العظمة في وضع راحة الحركة
       const dO = _Y.clone().applyQuaternion(this.A[j]);                          // اتجاهها في وضع راحة شخصنا
       // الجذع والرأس والساقان والقدمان: وضع الراحة متطابق تقريباً (واقف مستقيم) فلا تصحيح؛ الذراعان فقط (T-pose مقابل للأسفل)
       C[j] = /^(arm|fore)/.test(j) ? new THREE.Quaternion().setFromUnitVectors(dO.normalize(), dm.normalize()) : new THREE.Quaternion();
@@ -262,7 +256,7 @@ export class Person {
     return a;
   }
 
-  /** وقفة طبيعية من Mixamo (تنفّس وتحويل خفيف للوزن) بدل الوضعية الثابتة. */
+  /** وقفة طبيعية (تنفّس وتحويل خفيف للوزن) بدل الوضعية الثابتة. */
   idle(d = 0.6) {
     const a = this.mixClip('idle', { norm: false }); if (!a) return false;
     if (a === this.cur && a.isRunning()) return true;
@@ -286,7 +280,7 @@ export class Person {
   walkClip(walkFn, style = 'walk') {
     this.walks ||= {};
     if (this.walks[style]) return this.walks[style];
-    const mix = this.mixClip(GAIT_MIX[style]);
+    const mix = this.mixClip(GAIT[style]);
     if (mix) { if (style === 'walk') this.walk = mix; return (this.walks[style] = mix); }
     const N = 24, times = [], tr = {};
     const hp = [];
@@ -339,7 +333,7 @@ export class Person {
   }
 
   /** طول الدورة الكاملة (خطوتان) بالمتر — قِيس بأقل انزلاق للقدم أثناء ملامسة الأرض في مقطع المشي. */
-  strideLength() { return (this._stride = MX_?.walk1 ? 1.45 : 1.35); }
+  strideLength() { return (this._stride = 1.32); }
 
   update(dt) {
     this.mixer.update(dt);

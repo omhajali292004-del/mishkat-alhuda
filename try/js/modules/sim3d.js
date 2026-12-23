@@ -1726,7 +1726,7 @@ export async function mount(view, ctx) {
   const BIN = { moves: readMoves, moves_f: readMoves, crowd: openCrowd, salah: async (b) => { const c = loadCloth(b); c.head = await c.head; c.nv = c.head.nv; await c.clips.get('takbir'); return c; } };
   const getBin = async (k) => { const b = await (await fetchPack(`assets/models/${k}`)).arrayBuffer(); GL[glK(k)] = await (BIN[glK(k)] || loadDress)(b); };
   const DATA = { wudu: [], tayammum: [], janazah: [], salah: [],
-    umrah: ['mixamo', 'haram_layout', 'makkah_real'], hajj: ['mixamo', 'haram_layout', 'makkah_real', 'mashaer_real'], explore: ['mixamo', 'haram_layout', 'makkah_real'] };
+    umrah: ['haram_layout', 'makkah_real'], hajj: ['haram_layout', 'makkah_real', 'mashaer_real'], explore: ['haram_layout', 'makkah_real'] };
   // من يؤدّي العبادة، وما على قدميه
   const WHO = { wudu: 1, tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, FEM = { wudu: 1, tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, opt = { get who() { return FEM[store.get('simScene')] && store.get('simWho') === 'f' ? 'f' : 'm'; }, get feet() { const f = store.get('simFeet'); return f === 'khuff' || f === 'sock' ? f : 'bare'; } };
   function paintOpts(name) { const el = $('#simOpts'), wb = $('#simWhoB'); el.hidden = !WHO[name]; wb.hidden = !FEM[name] || name === 'explore'; wb.lastElementChild.textContent = opt.who === 'f' ? 'امرأة' : 'رجل'; $$('.seg', el).forEach(g => { const o = g.dataset.o; g.hidden = o === 'feet' ? name !== 'wudu' : !FEM[name]; g.querySelectorAll('button').forEach(b => { const on = b.dataset.k === opt[o]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }); }
@@ -1751,7 +1751,6 @@ export async function mount(view, ctx) {
       const mesh = need.filter(k => !isBin(k)), bins = Promise.all(need.filter(isBin).map(getBin)); bins.catch(() => {});
       const got = await AS.loadAll(mesh.map(FILE), (k) => { bar.style.width = `${Math.round(k * 100)}%`; txt.textContent = `${arNum(Math.round(k * 100))}٪`; });
       mesh.forEach(k => { GL[k] = got[FILE(k)]; });
-      if (PEOPLE[name] === HAJI || name === 'hajj') if (!AS.hasMixamo('walk1')) await fetchPack('assets/data/mixamo.json').then(r => r.ok ? r.json() : null).then(d => d && AS.setMixamo(d)).catch(() => {});
       await bins;
       if (name === 'wudu' && !GL.wuduLM) { const u = URL.createObjectURL(await (await fetchPack('assets/models/wudu_lm.jpg')).blob()); const tx = GL.wuduLM = await new THREE.TextureLoader().loadAsync(u); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.channel = 1; tx.anisotropy = 4; URL.revokeObjectURL(u); }
       if (GL.haram && !GL.haramLayout) GL.haramLayout = await fetchPack('assets/data/haram_layout.json').then(r => r.ok ? r.json() : null).catch(() => null);
