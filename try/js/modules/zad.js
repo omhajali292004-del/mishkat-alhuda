@@ -2,6 +2,7 @@
 //  زاد يومي — خطة الطاعات اليومية: مهام مقترحة ومخصصة، علامة إنجاز،
 //  ونسبة الإتمام، وسلسلة الأيام المتتالية، وسجل الأسبوع. (اسم أصلي لمشكاة الهدى)
 // =====================================================================
+import { uiLoc } from '../core/i18n.js';
 import { store, $, $$, esc, arNum, todayKey, toast, modal } from '../core/util.js';
 import { icon } from '../core/icons.js';
 
@@ -60,7 +61,7 @@ export async function mount(view) {
   function week() {
     const out = []; const d = new Date(); d.setDate(d.getDate() - 6);
     const total = st.tasks.filter(t => t.on).length || 1;
-    for (let i = 0; i < 7; i++) { const k = todayKey(d); out.push({ k, label: new Intl.DateTimeFormat('ar', { weekday: 'short' }).format(d), pct: Math.min(100, Math.round((st.days[k] || []).length / total * 100)) }); d.setDate(d.getDate() + 1); }
+    for (let i = 0; i < 7; i++) { const k = todayKey(d); out.push({ k, label: new Intl.DateTimeFormat(uiLoc('ar'), { weekday: 'short' }).format(d), pct: Math.min(100, Math.round((st.days[k] || []).length / total * 100)) }); d.setDate(d.getDate() + 1); }
     return out;
   }
   function render() {

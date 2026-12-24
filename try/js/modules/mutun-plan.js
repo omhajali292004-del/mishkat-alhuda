@@ -2,6 +2,8 @@
 //  خطط المتون والورد اليومي: تختار المتن ومقدارك وأيامك، فيُقسَّم لك الحفظ،
 //  ويُضاف إليه مراجعة قريبة (آخر ما حفظت) وبعيدة (دورة على القديم).
 // =====================================================================
+import { uiLoc } from '../core/i18n.js';
+import { tr } from '../core/tr.js';
 import { store, $, $$, esc, arNum, modal, toast, todayKey } from '../core/util.js';
 import { icon } from '../core/icons.js';
 
@@ -87,7 +89,7 @@ export function mountPlans(box, index, arg) {
     if (b.dataset.d) { sel = b.dataset.d; render(); }
     if (b.id === 'plNew') newPlan(index, null, () => render());
     if (b.dataset.ck) mark(b.closest('[data-p]').dataset.p, b.dataset.ck);
-    if (b.dataset.del) { const id = b.dataset.del, L = plans(); if (!confirm(`حذف خطة «${byId(id).title}» وسجلّها؟`)) return; put(L.filter(p => p.id !== id)); render(); toast(`حُذفت خطة «${byId(id).title}»`); }
+    if (b.dataset.del) { const id = b.dataset.del, L = plans(); if (!confirm(tr(`حذف خطة «${byId(id).title}» وسجلّها؟`))) return; put(L.filter(p => p.id !== id)); render(); toast(`حُذفت خطة «${byId(id).title}»`); }
   };
   render(); if (arg) newPlan(index, arg, () => render());
   return () => { box.onclick = null; };
@@ -111,7 +113,7 @@ export function newPlan(index, id, done, edit = null) {
     $('#plP').textContent = amount(m, st.per); $('#plS').max = m.count; $('#plFr').hidden = st.type !== 'hifz';
     const left = st.type === 'hifz' ? m.count - st.from + 1 : m.count, n = Math.ceil(left / st.per); let d = new Date(), k = 0, g = 0;
     if (st.days.length) while (g++ < 9000) { if (st.days.includes(d.getDay()) && ++k >= n) break; d = add(d, 1); }
-    $('#plE').textContent = !st.days.length ? 'اختر يوماً واحداً على الأقل.' : `${st.type === 'hifz' ? 'تُتمّ الحفظ بإذن الله في' : 'تُتمّ الدورة الأولى في'} ${new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(d)} (${arNum(n)} ${n >= 3 && n <= 10 ? 'أيام' : 'يوماً'} من الورد).`;
+    $('#plE').textContent = !st.days.length ? 'اختر يوماً واحداً على الأقل.' : `${st.type === 'hifz' ? 'تُتمّ الحفظ بإذن الله في' : 'تُتمّ الدورة الأولى في'} ${new Intl.DateTimeFormat(uiLoc('ar-SA-u-ca-islamic-umalqura'), { day: 'numeric', month: 'long', year: 'numeric' }).format(d)} (${arNum(n)} ${n >= 3 && n <= 10 ? 'أيام' : 'يوماً'} من الورد).`;
   };
   $('#plM').value = st.id; $('#plM').disabled = !!edit; $('#plS').value = st.from; $('#plM').onchange = (e) => { st.id = e.target.value; st.from = 1; $('#plS').value = 1; paint(); };
   $('#plS').oninput = (e) => { st.from = Math.max(1, Math.min(M().count, +e.target.value || 1)); paint(); };

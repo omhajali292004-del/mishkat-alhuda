@@ -52,7 +52,7 @@ export function nextPrayerSummary() {
   const loc = getLocation();
   const n = nextOf(loc), mins = Math.max(0, Math.round((n.at - new Date()) / 60000)), h = Math.floor(mins / 60), m = mins % 60;
   const hW = h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : `${arNum(h)} ${h > 10 ? 'ساعة' : 'ساعات'}`, mW = m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : `${arNum(m)} ${m > 10 ? 'دقيقة' : 'دقائق'}`;
-  const leftText = lang() !== 'ar' ? `${h ? h + ' h ' : ''}${m} min` : mins === 0 ? 'حان الوقت' : 'بعد ' + [h ? hW : '', m ? mW : ''].filter(Boolean).join(' و');
+  const leftText = lang() !== 'ar' ? `in ${h ? h + ' h ' : ''}${m} min` : mins === 0 ? 'حان الوقت' : 'بعد ' + [h ? hW : '', m ? mW : ''].filter(Boolean).join(' و');
   return { name: t(n.key), time: fmt(n.at, loc.tz), city: loc.name, left: leftStr(n.at - new Date()), leftText };
 }
 /** الصلوات الخمس لليوم مع حالة كل منها (للشريط في الصفحة الرئيسية) */

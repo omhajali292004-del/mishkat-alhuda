@@ -1,6 +1,8 @@
 // =====================================================================
 //  مخطط وعدّاد الختمة اليومي — ورد التلاوة + جدول المراجعة للحفاظ
 // =====================================================================
+import { uiLoc } from '../core/i18n.js';
+import { tr } from '../core/tr.js';
 import { Q, store, $, $$, esc, arNum, todayKey, toast, SURAHS } from '../core/util.js';
 import { t } from '../core/i18n.js';
 import { icon } from '../core/icons.js';
@@ -78,7 +80,7 @@ export async function mount(view) {
     const sch = schedule(plan), raw = dayDiff(plan.date, todayKey()), today = Math.max(0, Math.min(plan.days - 1, raw)), over = raw >= plan.days, R = readPages(plan, sch), tot = totalOf(plan), pct = Math.min(100, Math.round(R.size / tot * 100)), fin = R.size >= tot;
     const missed = sch.map((d, i) => i).filter(i => i < Math.min(raw, plan.days) && !plan.done[i]);
     let streak = 0; for (let i = plan.done[today] ? today : today - 1; i >= 0 && plan.done[i]; i--) streak++;
-    const k = openDay ?? today, d = sch[k], isT = k === today, dt = (i) => { const x = new Date(plan.date + 'T12:00'); x.setDate(x.getDate() + i); return x; }, fmt = (x, o) => x.toLocaleDateString('ar-SA-u-ca-islamic-umalqura', o || { weekday: 'long', day: 'numeric', month: 'long' });
+    const k = openDay ?? today, d = sch[k], isT = k === today, dt = (i) => { const x = new Date(plan.date + 'T12:00'); x.setDate(x.getDate() + i); return x; }, fmt = (x, o) => x.toLocaleDateString(uiLoc('ar-SA-u-ca-islamic-umalqura'), o || { weekday: 'long', day: 'numeric', month: 'long' });
     const n = d.to - d.from + 1, parts = n >= 5 ? PRAY.map((p, i) => [p, d.from + Math.round(i * n / 5), d.from + Math.round((i + 1) * n / 5) - 1]) : null, sA = surahOfPage(d.from), sB = surahEnd(d.to);
     box.innerHTML = `
       <section class="kh-hero">
@@ -102,7 +104,7 @@ export async function mount(view) {
       else if (b.dataset.day) { openDay = +b.dataset.day === today ? null : +b.dataset.day; renderPlan(); scrollTo({ top: 0, behavior: 'smooth' }); }
       else if (b.id === 'kBack') { openDay = null; renderPlan(); }
       else if (b.id === 'kRe') { const f = sch[missed[0]].from, left = Math.max(1, plan.days - Math.max(0, raw)); plan = { days: Math.min(left, plan.end - f + 1), start: f, end: plan.end, date: todayKey(), done: {}, base: f > (plan.base ? plan.base[0] : plan.start) ? [plan.base ? plan.base[0] : plan.start, f - 1] : null }; openDay = null; store.set('khatma', plan); toast('وُزّع ما بقي على أيامك'); renderPlan(); scrollTo(0, 0); }
-      else if (b.id === 'kNew') { if (fin || confirm('تُحذف الختمة الحالية وتبدأ من جديد. هل أنت متأكد؟')) { plan = null; openDay = null; store.del('khatma'); renderPlan(); scrollTo(0, 0); } }
+      else if (b.id === 'kNew') { if (fin || confirm(tr('تُحذف الختمة الحالية وتبدأ من جديد. هل أنت متأكد؟'))) { plan = null; openDay = null; store.del('khatma'); renderPlan(); scrollTo(0, 0); } }
     };
   }
 

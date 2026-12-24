@@ -5,6 +5,7 @@
 import { store, $, $$, esc, arNum, toast, todayKey } from './util.js';
 import { icon } from './icons.js';
 import { lang } from './i18n.js';
+import { tr } from './tr.js';
 import { native } from './packs.js';
 import { MUEZZINS, files, sample, hush, check } from './adhan.js';
 import { AYAT } from '../data/ayat-day.js';
@@ -13,7 +14,7 @@ import { AYAT } from '../data/ayat-day.js';
 const N = native() ? await import('./native.js') : { phone: { notify: 'granted', exact: true, widgets: 0 }, refresh: async () => {}, plan: async () => {}, M: {} }, { M } = N, phone = () => N.phone;
 const OFF = { pray: [0, 0, 0, 0, 0], mz: 'mulla', before: 0, am: 0, pm: 0, wird: 0, at: '21:00' };
 export const alerts = () => ({ ...OFF, ...store.get('alerts', {}) });
-const FIVE = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'], AR = ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء', 'الجمعة'], EN = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha', 'Jumuah'];
+const FIVE = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'], AR = ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء', 'الجمعة'], EN = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha', 'Jumu’ah'];
 const AFTER = 30;   // الأذكار بعد الصلاة بنصف ساعة
 
 /** ما يُرسل إلى الجوال: أوقات أربعمئة يوم بالدقائق، والاختيارات، والنصوص */
@@ -27,13 +28,13 @@ export async function build() {
   const W = wirdAhead(60), w = {}; for (const [k, [f, to]] of Object.entries(W.days)) w[k] = [ar ? (f === to ? `صفحة ${arNum(f)}` : `من صفحة ${arNum(f)} إلى ${arNum(to)}`) : `Pages ${f}–${to}`, `mushaf-p${f}`];
   const last = store.get('lastPage', 1), [hh, mm] = a.at.split(':').map(Number);
   return {
-    v: 1, t, tz: loc.tz, city: loc.name, names: ar ? AR : EN, ar, pray: a.pray, mz: files(a.mz), before: a.before, am: a.am ? AFTER : -1, pm: a.pm ? AFTER : -1, wird: a.wird ? hh * 60 + mm : -1, w, done: W.done ? todayKey() : '', ay: AYAT,
+    v: 1, t, tz: loc.tz, city: tr(loc.name), names: ar ? AR : EN, ar, pray: a.pray, mz: files(a.mz), before: a.before, am: a.am ? AFTER : -1, pm: a.pm ? AFTER : -1, wird: a.wird ? hh * 60 + mm : -1, w, done: W.done ? todayKey() : '', ay: AYAT,
     words: ar ? {
       now: 'حان وقت صلاة %s', soon: 'اقتربت صلاة %s', soonB: 'تدخل %s', amT: 'أذكار الصباح', amB: 'دقائق قليلة تحفظ بها يومك', pmT: 'أذكار المساء', pmB: 'دقائق قليلة تحفظ بها ليلتك', wirdT: 'وردك اليوم', wirdB: `أكمل من صفحة ${arNum(last)}`,
       next: `الصلاة القادمة، ${loc.name}`, left: 'باقي %s', amS: 'ص', pmS: 'م', stop: 'إيقاف الأذان', chAdhan: 'الأذان', chPrayer: 'وقت الصلاة', chAzkar: 'أذكار الصباح والمساء', chWird: 'الورد اليومي',
     } : {
       now: 'Time for %s', soon: '%s is near', soonB: 'At %s', amT: 'Morning adhkar', amB: 'A few minutes to guard your day', pmT: 'Evening adhkar', pmB: 'A few minutes to guard your night', wirdT: 'Your daily reading', wirdB: `Continue from page ${last}`,
-      next: `Next prayer, ${loc.name}`, left: 'in %s', amS: 'AM', pmS: 'PM', stop: 'Stop adhan', chAdhan: 'Adhan', chPrayer: 'Prayer times', chAzkar: 'Morning and evening adhkar', chWird: 'Daily reading',
+      next: `Next prayer, ${tr(loc.name)}`, left: 'in %s', amS: 'AM', pmS: 'PM', stop: 'Stop adhan', chAdhan: 'Adhan', chPrayer: 'Prayer times', chAzkar: 'Morning and evening adhkar', chWird: 'Daily reading',
     },
   };
 }
@@ -78,7 +79,7 @@ export async function panel(box) {
     const k = e.target.closest('[data-a]')?.dataset.a; if (!k) return;
     if (k === 'set') { await M.openSettings().catch(() => {}); panel(box); }
     if (k === 'exact') { await M.allowExact().catch(() => {}); panel(box); }
-    if (k === 'try') { await N.plan(); M.tryNotify({ title: 'هكذا يصلك التنبيه', body: 'مشكاة الهدى' }).catch(() => {}); }
+    if (k === 'try') { await N.plan(); M.tryNotify({ title: tr('هكذا يصلك التنبيه'), body: tr('مشكاة الهدى') }).catch(() => {}); }
     if (k === 'city') { if (location.hash === '#times') { document.querySelector('#tCountry')?.scrollIntoView({ block: 'center' }); document.querySelector('#tCity')?.focus(); } else location.hash = 'times'; }
     if (k === 'pin') { await N.plan(); const r = await M.pin().catch(() => null); if (!r?.ok) toast('اضغط مطوّلاً على شاشة الجوال، ثم اختر الأدوات، ثم مشكاة الهدى', 6000); }
   };

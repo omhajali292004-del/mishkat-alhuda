@@ -2,6 +2,7 @@
 //  حاسبة الزكاة الشرعية — الأثمان (نقد/ذهب/فضة)، عروض التجارة، الأسهم،
 //  الزروع والثمار، بهيمة الأنعام. مع بيان النصاب والمقادير ومصدر كل حكم.
 // =====================================================================
+import { tr } from '../core/tr.js';
 import { store, $, $$, esc, arNum } from '../core/util.js';
 import { t } from '../core/i18n.js';
 
@@ -16,7 +17,7 @@ const F = [
 ];
 
 export async function mount(view) {
-  const v = Object.assign({ cur: 'ر.س', basis: 'gold', deduct: false, irr: '10', crops: 0, camels: 0, cattle: 0, sheep: 0, jewelryUse: false }, store.get('zakat', {}));
+  const v = Object.assign({ cur: tr('ر.س'), basis: 'gold', deduct: false, irr: '10', crops: 0, camels: 0, cattle: 0, sheep: 0, jewelryUse: false }, store.get('zakat', {}));
   view.innerHTML = `
   <div class="page-head"><h1>${esc(t('zakat'))}</h1><p>تقدير زكاة المال وفق المعايير الشرعية المعتمدة؛ أدخل ما حال عليه الحول الهجري (354 يوماً) من أموالك</p></div>
   <div class="grid two">

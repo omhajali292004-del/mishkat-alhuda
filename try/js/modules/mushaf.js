@@ -46,7 +46,7 @@ const ASBAB = 'en-asbab-al-nuzul-by-al-wahidi';
 export async function mount(view, ctx) {
   const [meta, pages, pj, uth, txt20, f0] = await Promise.all([Q.meta(), Q.pages(), Q.pagejuz(), Q.uthmani(), local('quran/hafs.json'), loadFont()]);
   let fontOk = f0; const W20 = new Map(), wordsOf = (s, a) => { const k = `${s}:${a}`; if (!W20.has(k)) W20.set(k, words(txt20[s - 1][a - 1], k)); return W20.get(k); };
-  const st = Object.assign({ mode: 'page', skin: 'auto', fs: 28, tafsir: 'muyassar', tab: 'tafsir', trKey: null, tafTr: langInfo().tf || 'en-tafsir-al-mukhtasar' }, store.get('mushafState', {}));
+  const st = Object.assign({ mode: 'page', skin: 'auto', fs: 28, tafsir: 'muyassar', tab: langInfo().code === 'ar' ? 'tafsir' : 'tr', trKey: null, tafTr: langInfo().tf || 'en-tafsir-al-mukhtasar' }, store.get('mushafState', {}));
   const saveSt = () => store.set('mushafState', st);
   let page = clamp(store.get('lastPage', 1), 1, 604);
   let sel = null; // {s, a}
@@ -478,7 +478,7 @@ export async function mount(view, ctx) {
 
   // ---------- الفهرس والبحث والخيارات ----------
   function index() {
-    let tab = 'sur'; const m = modal('الفهرس', `<div class="mzi-go"><input type="number" id="mziP" min="1" max="604" inputmode="numeric" placeholder="رقم الصفحة" aria-label="رقم الصفحة"><button class="btn primary" id="mziG">اذهب</button></div><div class="seg mzi-t"><button data-t="sur">السور</button><button data-t="juz">الأجزاء</button><button data-t="bm">العلامات</button></div><div class="mzi" id="mzi"></div>`, { wide: true });
+    let tab = 'sur'; const m = modal('الفهرس', `<div class="mzi-go"><input type="number" id="mziP" min="1" max="604" inputmode="numeric" placeholder="رقم الصفحة" aria-label="رقم الصفحة"><button class="btn primary" id="mziG">اذهب</button></div><div class="seg mzi-t"><button data-t="sur">السور</button><button data-t="juz">الأجزاء</button><button data-t="bm">العلامات</button></div><div class="mzi" id="mzi" data-sura></div>`, { wide: true });
     m.el.classList.add('mzi-w'); const cs = firstOf(page)[2], paint = () => {
       $$('.mzi-t button', m.el).forEach(b => b.classList.toggle('on', b.dataset.t === tab)); const bm = store.get('bookmarks', []);
       $('#mzi', m.el).innerHTML = tab === 'sur' ? meta.surahs.map(x => `<button data-p="${x.page}" class="${x.n === cs ? 'on' : ''}"><i>${arNum(x.n)}</i><span><b>${esc(SURAHS[x.n - 1])}</b><small>${arNum(x.ayahs)} آية</small></span><em>${arNum(x.page)}</em></button>`).join('')

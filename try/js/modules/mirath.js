@@ -2,6 +2,8 @@
 //  حاسبة المواريث — واجهة محرك الفرائض (js/core/faraid.js)
 //  التركة ← تجهيز الميت ← الديون ← الوصية (بحد الثلث) ← قسمة الباقي على الورثة
 // =====================================================================
+import { tr } from '../core/tr.js';
+import { uiLoc } from '../core/i18n.js';
 import { store, $, $$, esc, arNum } from '../core/util.js';
 import { solve, HEIRS } from '../core/faraid.js';
 
@@ -22,12 +24,12 @@ const PRESETS = [
   ['ابنان وبنت وزوجة', { sex: 'm', wife: 1, son: 2, dau: 1 }],
 ];
 
-const fmtMoney = (x, cur) => x.toLocaleString('ar-SA', { maximumFractionDigits: 2 }) + (cur ? ' ' + cur : '');
+const fmtMoney = (x, cur) => x.toLocaleString(uiLoc('ar-SA'), { maximumFractionDigits: 2 }) + (cur ? ' ' + cur : '');
 // كسر رأسي (البسط فوق المقام) حتى لا يلتبس اتجاه القراءة
 const frac = (f) => f.zero ? '—' : f.d === 1 ? arNum(f.n) : `<span class="frac" aria-label="${arNum(f.n)} من ${arNum(f.d)}"><span>${arNum(f.n)}</span><span>${arNum(f.d)}</span></span>`;
 
 export async function mount(view) {
-  const st = Object.assign({ sex: 'm', heirs: {}, estate: '', funeral: '', debts: '', will: '', cur: 'ريال', gfMode: 'exclude' }, store.get('mirath', {}));
+  const st = Object.assign({ sex: 'm', heirs: {}, estate: '', funeral: '', debts: '', will: '', cur: tr('ريال'), gfMode: 'exclude' }, store.get('mirath', {}));
   const save = () => store.set('mirath', st);
 
   view.innerHTML = `
@@ -107,7 +109,7 @@ export async function mount(view) {
     const hasMoney = gross > 0;
     const cur = st.cur;
     const rows = r.rows.filter(x => !x.share.zero), out0 = r.rows.filter(x => x.share.zero);
-    const pct = (f) => (f.v * 100).toLocaleString('ar-SA', { maximumFractionDigits: 2 }) + '٪';
+    const pct = (f) => (f.v * 100).toLocaleString(uiLoc('ar-SA'), { maximumFractionDigits: 2 }) + '٪';
     out.innerHTML = `
     ${hasMoney ? `<div class="card mir-ledger">
       <div><span>إجمالي التركة</span><b>${fmtMoney(gross, cur)}</b></div>

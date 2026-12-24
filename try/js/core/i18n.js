@@ -49,7 +49,7 @@ const VALUES = {
     'Juz', 'Ayah', 'Tafsir', 'Translation', 'Reasons of revelation', 'Reciter', 'Repeat', 'From', 'To', 'Download',
     'Focus mode', 'Supplication of the day', 'Source', 'Start', 'Score', 'Questions', 'Next prayer', 'Fajr', 'Sunrise', 'Dhuhr',
     'Asr', 'Maghrib', 'Isha', 'City', 'Use my location', 'Calculation method', 'Qibla direction', 'Count', 'Done', 'Today',
-    'Progress', 'Detailed religious content is in Arabic', 'Explore', 'More'],
+    'Progress', 'The buttons are in English. The content of this section is still in Arabic, and its translation is coming.', 'Explore', 'More'],
   fr: ['Mishkat Al-Huda', 'Une plateforme islamique fiable pour le Coran, la Sunna et l’adoration', 'Accueil', 'Le Saint Coran', 'Textes classiques', 'La prière', 'Omra et Hajj', 'Simulation 3D', 'Horaires de prière', 'Direction de la Qibla',
     'Test de mémorisation', 'Fatwas', 'Invocations', 'Calcul de la Zakat', 'Bibliothèque de hadiths', 'Plan de lecture', 'Paramètres', 'Langue', 'Police de l’interface', 'Police du texte coranique',
     'Thème', 'Jour', 'Nuit chaude', 'Émeraude', 'Or patrimonial', 'Personnalisé', 'Couleur principale', 'Couleur d’accent', 'Arrière-plan', 'Réinitialiser',
@@ -185,6 +185,11 @@ for (const [k, tr] of Object.entries(EXTRA)) for (const code of Object.keys(dict
 
 export const t = (key) => dict[current]?.[key] ?? dict.en[key] ?? key;
 export const lang = () => current;
+/** اللغات المكتملة وحدها تظهر للاختيار، والبقية تُضاف بعد اكتمال قاموسها في js/lang */
+export const READY = LANGS.filter(l => ['ar', 'en'].includes(l.code));
+/** لغة الجوال إن كانت متوفرة، وإلا فالإنجليزية */
+export const phoneLang = () => { const c = String(navigator.languages?.[0] || navigator.language || 'ar').slice(0, 2).toLowerCase(); return READY.some(l => l.code === c) ? c : 'en'; };
+export const uiLoc = (l) => current === 'ar' ? l : current;
 export const langInfo = (code = current) => LANGS.find(l => l.code === code) || LANGS[0];
 
 export function setLang(code) {

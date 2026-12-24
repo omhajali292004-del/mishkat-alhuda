@@ -2,7 +2,8 @@
 //  مشكاة الهدى — نواة التطبيق: الموجّه، القائمة، الإعدادات، الصفحة الرئيسية
 // =====================================================================
 import { CONFIG } from './config.js';
-import { LANGS, t, setLang, lang, langInfo } from './core/i18n.js';
+import { READY, phoneLang, t, setLang, lang, langInfo } from './core/i18n.js';
+import { loadLang, watch as watchLang } from './core/tr.js';
 import { store, $, $$, esc, hijri, greg, toast, arNum } from './core/util.js';
 import { backup, restore, report } from './core/files.js';
 import { dimmed, notHere, needNet, NET, PACK, usage, remove, mb, native } from './core/packs.js';
@@ -78,9 +79,11 @@ const DEFAULTS = {
 };
 const saved = store.get('settings', null);
 export const settings = Object.assign({}, DEFAULTS, saved || {});
+// أول مرة: لغة الجوال. ومن استعمل الموقع من قبل يبقى على العربية حتى يغيّرها بنفسه
+if (!saved) { if (!store.any()) settings.lang = phoneLang(); store.set('settings', settings); }
 // ترقية لمرة واحدة: الخط الكوفي القديم والسمة الافتراضية القديمة إلى الواجهة الجديدة، مع إبقاء بقية اختيارات المستخدم
 if (saved && saved.v !== 2) { settings.v = 2; if (/Kufi/.test(settings.headFont)) settings.headFont = DEFAULTS.headFont; if (/Kufi/.test(settings.uiFont)) settings.uiFont = DEFAULTS.uiFont; if (settings.theme === 'emerald') settings.theme = 'kiswah'; store.set('settings', settings); }
-if (!LANGS.some(l => l.code === settings.lang)) settings.lang = 'ar';
+if (!READY.some(l => l.code === settings.lang)) settings.lang = 'en';
 export const saveSettings = () => store.set('settings', settings);
 
 let hafsLoaded = false;
@@ -133,10 +136,9 @@ function renderNav() {
 function renderBottomNav() {
   let bn = $('#bottomNav');
   if (!bn) { bn = document.createElement('nav'); bn.id = 'bottomNav'; bn.className = 'bottom-nav'; bn.setAttribute('aria-label', 'تنقل سريع'); document.body.appendChild(bn); }
-  const ar = lang() === 'ar';
   const items = [['home', 'home', 'الرئيسية'], ['mushaf', 'mushaf', 'المصحف'], ['test', 'test', 'الاختبار'], ['azkar', 'azkar', 'الأذكار']];
-  bn.innerHTML = items.map(([id, ic, short]) => `<a href="#${id}" data-route="${id}"><span>${icon(ic)}</span><small>${esc(ar ? short : t(id))}</small></a>`).join('')
-    + `<button type="button" id="bnMenu"><span>${icon('menu')}</span><small>${lang() === 'ar' ? 'الأقسام' : 'Menu'}</small></button>`;
+  bn.innerHTML = items.map(([id, ic, short]) => `<a href="#${id}" data-route="${id}"><span>${icon(ic)}</span><small>${esc(short)}</small></a>`).join('')
+    + `<button type="button" id="bnMenu"><span>${icon('menu')}</span><small>الأقسام</small></button>`;
   $('#bnMenu').onclick = (e) => { e.stopPropagation(); toggleNav(); };
 }
 function markNav() {
@@ -151,7 +153,7 @@ function renderSettings() {
     <div class="row"><h2 style="margin:0">${esc(t('settings'))}</h2><span class="spacer"></span><button class="icon-btn" data-close aria-label="${esc(t('close'))}">${icon('x')}</button></div>
     <div id="sAl"></div>
     <h3>${esc(t('language'))}</h3>
-    <select id="sLang">${LANGS.map(l => `<option value="${l.code}" ${l.code === settings.lang ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
+    <select id="sLang">${READY.map(l => `<option value="${l.code}" ${l.code === settings.lang ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
     <h3>${esc(t('theme'))}</h3>
     <div class="swatches">${THEMES.map(([id, p, b]) => `<button class="swatch ${settings.theme === id ? 'on' : ''}" data-theme-id="${id}" style="background:${p ? `linear-gradient(135deg, ${p} 50%, ${b} 50%)` : 'conic-gradient(#e74c3c,#f1c40f,#2ecc71,#3498db,#9b59b6,#e74c3c)'}">${esc(themeName(id))}</button>`).join('')}</div>
     <div id="customBox" class="grid" style="margin-top:10px;grid-template-columns:repeat(2,1fr)" ${settings.theme === 'custom' ? '' : 'hidden'}>
@@ -178,7 +180,7 @@ function renderSettings() {
   $('#sTour', s).onclick = () => { resetTours(); closeSettings(); toast('ستظهر الشروحات عند دخول كل قسم'); const r = currentRoute(); tour(r.id, r.arg); };
   $('#sWel', s).onclick = () => { closeSettings(); hello(); };
   s.querySelector('[data-close]').onclick = toggleSettings;
-  $('#sLang', s).onchange = e => { settings.lang = e.target.value; commit(true); };
+  $('#sLang', s).onchange = e => { setLanguage(e.target.value); };
   $$('[data-theme-id]', s).forEach(b => b.onclick = () => { settings.theme = b.dataset.themeId; commit(); renderSettings(); });
   const bindC = (id, k) => { $(id, s).oninput = e => { settings.custom[k] = e.target.value; commit(); }; };
   bindC('#cPrimary', 'primary'); bindC('#cAccent', 'accent'); bindC('#cBg', 'bg'); bindC('#cInk', 'ink');
@@ -194,6 +196,7 @@ function renderSettings() {
   }; files();
   $('#sReset', s).onclick = () => { Object.assign(settings, structuredClone(DEFAULTS), { lang: settings.lang }); commit(true); renderSettings(); };
 }
+function setLanguage(c) { if (c === settings.lang) return; settings.lang = c; saveSettings(); location.reload(); }
 function commit(rerender = false) {
   saveSettings(); applySettings();
   if (rerender) { renderNav(); renderSettings(); route(); updateDate(); }
@@ -217,6 +220,8 @@ function toggleSettings() {
 
 // ---------- الموجّه ----------
 let cleanup = null;
+// أقسام مادتها ما زالت بالعربية: يُنبَّه عليها في أعلى الصفحة عند اختيار لغة أخرى
+const AR_BODY = new Set(['salah', 'hajj', 'sim3d', 'rafiq', 'tajweed', 'azkar', 'hadith', 'atlas', 'ayyam', 'zakat', 'mirath', 'kids']);
 function currentRoute() {
   const [id, ...rest] = (location.hash.slice(1) || 'home').split('-');
   return { id: ROUTES.some(r => r.id === id) ? id : 'home', arg: rest.join('-') };
@@ -234,7 +239,7 @@ async function route() {
   closeNav(); closeSettings();
   markNav();
   document.body.dataset.route = id; $('#repFoot').hidden = id === 'home' || id === 'mushaf' || id === 'sim3d';
-  document.title = `${t(id === 'home' ? 'appName' : (ROUTES.find(r => r.id === id)?.label || id))} | ${t('appName')}`;
+  document.title = id === 'home' ? t('appName') : `${t(ROUTES.find(r => r.id === id)?.label || id)} | ${t('appName')}`;
   view.innerHTML = `<div class="empty"><span class="spinner"></span><p>${esc(t('loading'))}</p></div>`;
   try {
     if (id === 'home') cleanup = await renderHome(view);
@@ -249,13 +254,14 @@ async function route() {
     $('#again').onclick = () => route();
   }
   if (native() && REMIND[id]) { const h = $('.page-head', view); if (h) { h.insertAdjacentHTML('beforeend', `<button type="button" class="btn al-b">${icon('bell')}<span>${REMIND[id]}</span></button>`); $('.al-b', h).onclick = (e) => { e.stopPropagation(); openAlerts(); }; } }
+  if (lang() !== 'ar' && AR_BODY.has(id)) ($('.page-head', view) || view.firstElementChild)?.insertAdjacentHTML('afterend', `<p class="ar-note">${icon('globe')}<span>${esc(t('contentArNote'))}</span></p>`);
   view.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   if (currentRoute().id === id) tour(id, arg);
 }
 
 // ---------- الصفحة الرئيسية ----------
-const arT = (id) => SHORT[id] && lang() === 'ar' ? SHORT[id] : t(ROUTES.find(r => r.id === id)?.label || id);
+const arT = (id) => SHORT[id] ? SHORT[id] : t(ROUTES.find(r => r.id === id)?.label || id);
 async function renderHome(view) {
   const h = new Date().getHours(), [zk, zn, zs] = h >= 3 && h < 13 ? ['sabah', 'أذكار الصباح', 'sunrise'] : h >= 13 && h < 21 ? ['masa', 'أذكار المساء', 'sunset'] : ['nawm', 'أذكار النوم', 'moon'];
   const last = store.get('lastPage', 1);
@@ -267,13 +273,13 @@ async function renderHome(view) {
     <div class="kw-day" id="kwDay"></div>
   </header>
   <div class="hm">
-    <a class="hm-r" id="hmW" href="#mushaf-p${last}"><span class="hm-i">${icon('mushaf')}</span><span class="hm-t"><b>${lang() === 'ar' ? 'وردك' : esc(t('mushaf'))}</b><small>أكمل من صفحة ${arNum(last)}</small></span><span class="hm-g">${icon('next')}</span></a>
-    <a class="hm-r" id="hmZ" href="#azkar-${zk}"><span class="hm-i">${icon(zs)}</span><span class="hm-t"><b>${lang() === 'ar' ? zn : esc(t('azkar'))}</b><small id="hmZs"></small></span><span class="hm-g">${icon('next')}</span></a>
-    <a class="hm-r" id="hmA" href="#ayyam"><span class="hm-i">${icon('ayyam')}</span><span class="hm-t"><b>${lang() === 'ar' ? 'حكاية اليوم' : esc(t('ayyam'))}</b><small id="homeAyyamT"></small></span><span class="hm-g">${icon('next')}</span></a>
+    <a class="hm-r" id="hmW" href="#mushaf-p${last}"><span class="hm-i">${icon('mushaf')}</span><span class="hm-t"><b>وردك</b><small>أكمل من صفحة ${arNum(last)}</small></span><span class="hm-g">${icon('next')}</span></a>
+    <a class="hm-r" id="hmZ" href="#azkar-${zk}"><span class="hm-i">${icon(zs)}</span><span class="hm-t"><b>${zn}</b><small id="hmZs"></small></span><span class="hm-g">${icon('next')}</span></a>
+    <a class="hm-r" id="hmA" href="#ayyam"><span class="hm-i">${icon('ayyam')}</span><span class="hm-t"><b>حكاية اليوم</b><small id="homeAyyamT"></small></span><span class="hm-g">${icon('next')}</span></a>
   </div>
   <section class="prs" id="prs" aria-label="اكتشف"></section>
   ${card(KIDS, { cls: 'kids' })}
-  <button class="btn hm-all" id="hmAll">${icon('menu')}<span>${lang() === 'ar' ? 'كل الأقسام' : 'Menu'}</span></button>`;
+  <button class="btn hm-all" id="hmAll">${icon('menu')}<span>كل الأقسام</span></button>`;
   $('#hmAll').onclick = (e) => { e.stopPropagation(); toggleNav(); };
   if (native() && !store.get('alSeen')) { $('.hm').insertAdjacentHTML('afterbegin', `<button type="button" class="hm-r" id="hmB"><span class="hm-i">${icon('bell')}</span><span class="hm-t"><b>نبّهني وقت الصلاة</b><small>وأضف الصلاة القادمة إلى شاشتك</small></span><span class="hm-g">${icon('next')}</span></button>`); $('#hmB').onclick = (e) => { e.stopPropagation(); openAlerts(); }; }
   markOffline();
@@ -340,11 +346,12 @@ function toggleFocus(force) {
 export { toggleFocus };
 
 const themeName = (id) => THEME_T({ kiswah: 'الكسوة', layl: 'الليل', day: 'tDay', warm: 'tWarm', emerald: 'tEmerald', gold: 'tGold', custom: 'tCustom' }[id]);
-const hello = () => welcome({ settings, commit, themes: THEMES, themeName, fonts: UI_FONTS, needFont });
+const hello = () => welcome({ settings, commit, themes: THEMES, themeName, fonts: UI_FONTS, needFont, langs: READY, setLanguage });
 
 // ---------- الإقلاع ----------
 applySettings();
-if (needWelcome() && lang() === 'ar') hello();
+try { await loadLang(lang()); watchLang(); } catch (e) { console.error(e); }
+if (needWelcome()) hello();
 import('./core/adhan.js').then(m => m.watch());
 document.documentElement.style.setProperty('--qscale', settings.quranSize / 100);
 renderNav(); onTurn(renderNav);

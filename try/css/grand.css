@@ -6,6 +6,8 @@
 @font-face { font-family: 'Mishkat Thuluth'; src: url(../assets/fonts/thuluth.woff2) format('woff2'); font-display: swap; }
 @font-face { font-family: 'Amiri'; font-weight: 400; src: url(../assets/fonts/amiri-400.woff2) format('woff2'); font-display: swap; }
 @font-face { font-family: 'Amiri'; font-weight: 700; src: url(../assets/fonts/amiri-700.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Amiri'; font-weight: 400; src: url(../assets/fonts/amiri-l400.woff2) format('woff2'); unicode-range: U+0000-02FF, U+1E00-1EFF, U+2010-2026; font-display: swap; }
+@font-face { font-family: 'Amiri'; font-weight: 700; src: url(../assets/fonts/amiri-l700.woff2) format('woff2'); unicode-range: U+0000-02FF, U+1E00-1EFF, U+2010-2026; font-display: swap; }
 @font-face { font-family: 'Amiri Quran'; src: url(../assets/fonts/amiri-quran.woff2) format('woff2'); font-display: swap; }
 @font-face { font-family: 'Tajawal'; font-weight: 400; src: url(../assets/fonts/tajawal-l400.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2013-2022; font-display: swap; }
 @font-face { font-family: 'Tajawal'; font-weight: 700; src: url(../assets/fonts/tajawal-l700.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2013-2022; font-display: swap; }
@@ -602,3 +604,12 @@ button.hm-r { width: 100%; border: 0; border-bottom: 1px solid var(--line); back
 /* أول دخول */
 body.wl-on { overflow: hidden; } .wl { position: fixed; inset: 0; z-index: 10080; background: var(--bg); color: var(--ink); display: grid; } .wl-c { width: min(560px, 100%); margin: 0 auto; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; padding: calc(16px + env(safe-area-inset-top)) 18px calc(14px + env(safe-area-inset-bottom)); gap: 14px; min-height: 0; } .wl h2 { margin: 10px 0 0; font: 700 27px/1.4 var(--head-font); } .wl header p, .wl-n { margin: 4px 0 0; color: var(--muted); font-size: 15px; } .wl-n { margin-top: 12px; } .wl-d { display: flex; gap: 6px; } .wl-d i { height: 5px; flex: 1; border-radius: 9px; background: var(--line); } .wl-d .on { background: var(--accent); } .wl-s { overflow-y: auto; min-height: 0; padding: 2px; } .wl footer { display: flex; gap: 10px; } .wl footer .btn { flex: 1; min-height: 54px; justify-content: center; font-size: 17px; } .wl footer .primary { flex: 1.8; }
 .wl-g { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .wl-g button { padding: 10px; border: 2px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); font: 700 16px/1.4 var(--ui-font); cursor: pointer; } .wl-g i { display: block; height: 92px; border-radius: 13px; margin-bottom: 8px; border: 1px solid rgb(0 0 0 / .12); } .wl-g .on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+/* ---------- لغات من اليسار إلى اليمين ---------- */
+[dir="ltr"] .i.fl { transform: scaleX(-1); } [dir="ltr"] [dir="rtl"] .i.fl { transform: none; }
+[dir="ltr"] { --display-font: 'Amiri', serif; --head-font: 'Amiri', serif; }
+[dir="ltr"] :is(#view, .modal, .settings, .tr, .wl) :is(p, li, h1, h2, h3, h4, small, td, th, blockquote, .quran, summary, label, b, dd, dt) { unicode-bidi: plaintext; }
+[dir="ltr"] .kw-belt h1 { font-size: clamp(34px, 11vw, 78px); white-space: nowrap; }
+[dir="ltr"] .sn-a.sn-p { right: auto; left: 0; border-radius: 0 16px 16px 0; border-right: 1px solid rgb(226 189 82 / .4); border-left: 0; } [dir="ltr"] .sn-a.sn-n { left: auto; right: 0; border-radius: 16px 0 0 16px; border-right: 0; }
+.ar-note { display: flex; align-items: center; gap: 10px; margin: 12px auto; padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 14.5px; } .ar-note .i { flex: none; width: 20px; height: 20px; }
+[dir="ltr"] .sn .sn-a svg { transform: scaleX(-1) !important; } [dir="ltr"] .sn-c { gap: 5px; } [dir="ltr"] .sn-c button { min-width: 0; padding-inline: 7px; font-size: 13px; gap: 4px; } [dir="ltr"] .sn-c button:first-child { flex: none; }

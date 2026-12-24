@@ -2,6 +2,7 @@
 //  رفيق العمرة: يُستعمل في الحرم نفسه. عدّاد أشواط بزر كبير، وما يُقال في كل موضع،
 //  ويحفظ تقدّمه فلا يضيع إن أُغلق الهاتف، ويعمل دون إنترنت، ويُبقي الشاشة مضاءة.
 // =====================================================================
+import { uiLoc } from '../core/i18n.js';
 import { store, $, $$, esc, arNum, toast, modal } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import * as N from '../core/narrator.js';
@@ -72,7 +73,7 @@ export async function mount(view) {
       <input id="rfWho" type="text" maxlength="40" placeholder="اسم من تعتمر عنه" value="${esc(S.who)}" ${S.who ? '' : 'hidden'}>
       <button class="btn primary rf-go" id="rfGo">${S.on ? 'ابدأ عمرة جديدة' : 'ابدأ العمرة'}</button></section>
     <div class="row" style="margin-top:12px"><a class="btn" href="#sim3d-umrah">${icon('sim3d')}<span>شاهد محاكاة العمرة</span></a><a class="btn" href="#hajj">${icon('hajj')}<span>صفة العمرة</span></a></div>
-    ${log.length ? `<h2 class="hg-t" style="margin-top:24px">عمراتك</h2><div class="card rf-log">${log.slice(-12).reverse().map(l => `<div><b>${esc(new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { dateStyle: 'long' }).format(new Date(l.d)))}</b><small>${l.who ? `عن ${esc(l.who)} · ` : ''}${min(l.ms)}</small></div>`).join('')}</div>` : ''}`;
+    ${log.length ? `<h2 class="hg-t" style="margin-top:24px">عمراتك</h2><div class="card rf-log">${log.slice(-12).reverse().map(l => `<div><b>${esc(new Intl.DateTimeFormat(uiLoc('ar-SA-u-ca-islamic-umalqura'), { dateStyle: 'long' }).format(new Date(l.d)))}</b><small>${l.who ? `عن ${esc(l.who)} · ` : ''}${min(l.ms)}</small></div>`).join('')}</div>` : ''}`;
     $('#rfRes')?.addEventListener('click', run); const pick = (root, f) => { $(root).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $$('button', $(root)).forEach(x => x.classList.toggle('on', x === b)); f(b); }; };
     pick('#rfSex', b => { S.sex = b.dataset.s; if (S.on) save(); }); pick('#rfFor', b => { const o = b.dataset.w === '1'; $('#rfWho').hidden = !o; if (o) $('#rfWho').focus(); else $('#rfWho').value = ''; });
     $('#rfGo').onclick = () => {

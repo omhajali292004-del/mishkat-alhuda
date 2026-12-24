@@ -35,9 +35,9 @@ export const I = {
   check: S('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   checkCircle: S('<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/>'),
   circle: S('<circle cx="12" cy="12" r="7.5"/>'),
-  next: S('<path d="m14 6-6 6 6 6"/>'),           // التالي في الواجهة العربية (نحو اليسار)
-  prev: S('<path d="m10 6 6 6-6 6"/>'),           // السابق (نحو اليمين)
-  back: S('<path d="m10 6 6 6-6 6"/>'),
+  next: S('<path d="m14 6-6 6 6 6"/>').replace('class=\"i\"', 'class=\"i fl\"'),           // التالي في الواجهة العربية (نحو اليسار)
+  prev: S('<path d="m10 6 6 6-6 6"/>').replace('class=\"i\"', 'class=\"i fl\"'),           // السابق (نحو اليمين)
+  back: S('<path d="m10 6 6 6-6 6"/>').replace('class=\"i\"', 'class=\"i fl\"'),
   caret: S('<path d="m7 10 5 5 5-5"/>'),
   volume: S('<path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>'),
   play: S('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),

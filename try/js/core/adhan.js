@@ -6,13 +6,14 @@ import { CONFIG } from '../config.js';
 import { store, $, esc, toast } from './util.js';
 import { icon } from './icons.js';
 import { native } from './packs.js';
+import { tr } from './tr.js';
 
 // f: له تسجيل لأذان الفجر فيه «الصلاة خير من النوم»
 export const MUEZZINS = [
   { id: 'mulla', n: 'علي ملا', p: 'مؤذن المسجد الحرام', f: 1 },
   { id: 'hadrawi', n: 'فاروق حضراوي', p: 'مؤذن المسجد الحرام', f: 1 },
   { id: 'saqqaf', n: 'هاشم السقاف', p: 'مؤذن المسجد الحرام' },
-  { id: 'qassas', n: 'محمد قصاص', p: 'مؤذن المسجد النبوي' },
+  { id: 'qassas', n: 'محمد قصاص', p: 'مؤذن المسجد النبوي', f: 1 },
   { id: 'qatami', n: 'ناصر القطامي', p: 'الرياض' },
   { id: '', n: 'بدون أذان', p: 'تنبيه فقط' },
 ];
@@ -43,7 +44,7 @@ export async function check(now = new Date()) {
     const b = (a.before || 0) * 60000, t2 = 'b' + tag; if (b && now - pt[k] + b >= 0 && now - pt[k] + b < 100000 && last !== t2) { last = t2; toast(`اقتربت صلاة ${NAMES[i]}`, 8000); note(`اقتربت صلاة ${NAMES[i]}`); }
   });
 }
-const note = (t) => { if (document.hidden && globalThis.Notification?.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(t, { icon: 'assets/icon.svg', tag: 'adhan' })).catch(() => {}); };
+const note = (t) => { if (document.hidden && globalThis.Notification?.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(tr(t), { icon: 'assets/icon.svg', tag: 'adhan' })).catch(() => {}); };
 async function ring(i, id) {
   const { isPlaying, _audio } = await import('./player.js'); if (isPlaying()) _audio.pause();
   const fri = i === 1 && new Date().getDay() === 5, f = files(id), t = `حان وقت صلاة ${fri ? 'الجمعة' : NAMES[i]}`; note(t); navigator.vibrate?.([200, 100, 200]);

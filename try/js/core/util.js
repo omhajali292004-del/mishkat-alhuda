@@ -3,12 +3,14 @@
 // =====================================================================
 import { CONFIG } from '../config.js';
 import { icon } from './icons.js';
+import { uiLoc } from './i18n.js';
 
 // ---------- التخزين المحلي الآمن ----------
 const NS = 'mishkat-try:';
 export const store = {
   get(k, d = null) { try { const v = localStorage.getItem(NS + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(NS + k, JSON.stringify(v)); } catch { /* وضع خاص أو امتلاء */ } },
+  any() { try { return Object.keys(localStorage).some(k => k.startsWith(NS) && k !== NS + 'promoN'); } catch { return false; } },
   del(k) { try { localStorage.removeItem(NS + k); } catch {} },
 };
 
@@ -114,11 +116,11 @@ export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** التاريخ الهجري (أم القرى) والميلادي */
 export function hijri(date = new Date(), locale = 'ar-SA') {
-  try { return new Intl.DateTimeFormat(locale + '-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(date); }
+  try { return new Intl.DateTimeFormat(uiLoc(locale) + '-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(date); }
   catch { return ''; }
 }
 export function greg(date = new Date(), locale = 'ar') {
-  try { return new Intl.DateTimeFormat(locale + '-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date); }
+  try { return new Intl.DateTimeFormat(uiLoc(locale) + '-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date); }
   catch { return date.toDateString(); }
 }
 /** تاريخ اليوم المحلي بصيغة YYYY-MM-DD */

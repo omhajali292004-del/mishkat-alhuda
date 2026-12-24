@@ -74,7 +74,7 @@ export function stopTour() { clearTimeout(wait); cur?.(); cur = null; }
 export function tour(id, arg) {
   stopTour();
   const k = id === 'sim3d' && arg === 'explore' ? 'explore' : id;
-  if (!T[k] || lang() !== 'ar' || seen().off || seen()[k]) return;
+  if (!T[k] || seen().off || seen()[k]) return;
   // ينتظر حتى تهدأ الصفحة، ولا يزاحم نافذة مفتوحة ولا مشهداً لم يُحمَّل بعد
   let n = 0; const look = () => {
     if (n++ > 400) return;

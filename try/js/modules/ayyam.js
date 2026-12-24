@@ -2,6 +2,7 @@
 //  ذاكرة الأيام — ما وقع في مثل هذا اليوم والشهر من التاريخ الإسلامي (بالتقويم الهجري)
 //  اسم القسم أصلي خاص بمشكاة الهدى.
 // =====================================================================
+import { uiLoc } from '../core/i18n.js';
 import { $, $$, esc, arNum, store, toast, centerIn } from '../core/util.js';
 import { DAYS as D1, MONTHS } from '../data/ayyam.js';
 import { DAYS2, STORIES, SUNAN, QUIZ } from '../data/ayyam-more.js';
@@ -62,7 +63,7 @@ export async function mount(view) {
   function render() {
     const { m, d } = cur, { exact, month } = eventsFor(m, d), isT = m === today.m && d === today.d, k = nth(m, d), g = new Date(); g.setDate(g.getDate() + off);
     const st = storyOf(m, d), sn = SUNAN[(k + m) % SUNAN.length], q = QUIZ[k % QUIZ.length], pr = people[(k * 3 + m) % people.length], se = season(m, d, g.getDay()), done = store.get('aySunna', {}), ans = store.get('ayQuiz', {});
-    $('#ayDate').textContent = `${arNum(d)} ${MONTHS[m - 1]}`; $('#ayToday').textContent = isT ? 'اليوم' : off > 0 ? (off === 1 ? 'غداً' : `بعد ${arNum(off)} يوماً`) : off === -1 ? 'أمس' : `قبل ${arNum(-off)} يوماً`; $('#ayDay').textContent = new Intl.DateTimeFormat('ar', { weekday: 'long' }).format(g);
+    $('#ayDate').textContent = `${arNum(d)} ${MONTHS[m - 1]}`; $('#ayToday').textContent = isT ? 'اليوم' : off > 0 ? (off === 1 ? 'غداً' : `بعد ${arNum(off)} يوماً`) : off === -1 ? 'أمس' : `قبل ${arNum(-off)} يوماً`; $('#ayDay').textContent = new Intl.DateTimeFormat(uiLoc('ar'), { weekday: 'long' }).format(g);
     const opt = [0, 1, 2].map(i => (i + k) % 3), a = ans[kSt()], right = Object.values(ans).filter(x => x === 0).length;
     $('#ayBody').innerHTML = `
       ${se.length ? `<div class="ad-se">${se.map(([t, x]) => `<p><b>${esc(t)}</b>${esc(x)}</p>`).join('')}</div>` : ''}

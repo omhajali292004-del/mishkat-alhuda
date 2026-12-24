@@ -1,6 +1,7 @@
 // =====================================================================
 //  حفظ الملفات ومشاركتها، والنسخة الاحتياطية، وزر البلاغ
 // =====================================================================
+import { uiLoc } from './i18n.js';
 import { CONFIG } from '../config.js';
 import { icon } from './icons.js';
 import { esc, modal, toast, todayKey } from './util.js';
@@ -27,7 +28,7 @@ export function restore() {
   i.onchange = async () => {
     let o; try { o = JSON.parse(await i.files[0].text()); } catch {} const ok = o?.app === 'mishkat' && o.d && typeof o.d === 'object' && Object.values(o.d).every(v => typeof v === 'string');
     if (!ok) return modal('ملف غير صحيح', '<div class="pk"><p>هذا الملف ليس نسخة من مشكاة الهدى. اختر الملف الذي يبدأ اسمه بكلمة mishkat.</p></div>');
-    const when = new Date(o.at); const m = modal('استرجاع النسخة', `<div class="pk"><span class="pk-i">${icon('refresh')}</span><p>نسخة يوم <b>${esc(isNaN(when) ? '—' : new Intl.DateTimeFormat('ar-SA', { dateStyle: 'long' }).format(when))}</b></p><p class="muted">ستحلّ محلّ ما في هذا الجهاز من ورد وختمة وعلامات.</p><div class="pk-a"><button class="btn primary" data-go>استرجع</button><button class="btn" data-x>إلغاء</button></div></div>`);
+    const when = new Date(o.at); const m = modal('استرجاع النسخة', `<div class="pk"><span class="pk-i">${icon('refresh')}</span><p>نسخة يوم <b>${esc(isNaN(when) ? '—' : new Intl.DateTimeFormat(uiLoc('ar-SA'), { dateStyle: 'long' }).format(when))}</b></p><p class="muted">ستحلّ محلّ ما في هذا الجهاز من ورد وختمة وعلامات.</p><div class="pk-a"><button class="btn primary" data-go>استرجع</button><button class="btn" data-x>إلغاء</button></div></div>`);
     m.el.querySelector('[data-go]').onclick = () => { for (const k of Object.keys(localStorage)) if (k.startsWith(NS) && !SKIP.has(k.slice(NS.length))) localStorage.removeItem(k); for (const [k, v] of Object.entries(o.d)) localStorage.setItem(NS + k, v); location.hash = '#home'; location.reload(); };
   }; i.click();
 }
