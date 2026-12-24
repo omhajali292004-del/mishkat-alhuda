@@ -28,15 +28,19 @@ const ayahUrl = (r, s, a) => `${CONFIG.everyAyahBase}${r.ayah}/${pad3(s)}${pad3(
 // سبب الخلل السابق: كان القرافي بلا مصدر آية آية فيُحوَّل الطلب إلى playSurah فيبدأ من أول السورة.
 // الحل: جلب توقيت بداية ونهاية كل آية من MP3Quran ثم تشغيل المقطع المحدد فقط من ملف السورة.
 const timings = new Map();
+// العنوان بلا www كان يعيد نسخة قديمة مخزّنة من توقيت الفاتحة والبقرة للقرافي، فتُقرأ آية غير المختارة.
+// نطلب من www بلا أي ذاكرة وسيطة، ونترك ما حُفظ بالمفتاح القديم.
+try { for (const k of Object.keys(localStorage)) if (/^mishkat[^:]*:timing:/.test(k)) localStorage.removeItem(k); } catch { /* التخزين مغلق */ }
 // توقيتات الآيات تُحفظ في التخزين المحلي بعد أول جلب، فلا يتكرر الطلب ولا يتأثر التشغيل بانقطاع لاحق
+async function fresh(u) { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
 async function fetchTiming(r, s) {
-  const lsKey = `timing:${r.timed.read}:${s}`;
+  const lsKey = `timing2:${r.timed.read}:${s}`;
   const cached = store.get(lsKey);
   if (cached && cached[1]) return cached;
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const arr = await remote(`${CONFIG.mp3QuranTiming}?surah=${s}&read=${r.timed.read}`);
+      const arr = await fresh(`${CONFIG.mp3QuranTiming}?surah=${s}&read=${r.timed.read}&_=${Date.now()}`);
       const m = {};
       (arr || []).forEach(x => { if (x.end_time > x.start_time) m[x.ayah] = [x.start_time, x.end_time]; });
       if (!m[1]) throw new Error('no timing');
@@ -112,7 +116,8 @@ export async function playRange(s, a1, a2, { ayahRepeat = 1, rangeRepeat = 1, to
     // الآية 0 في التوقيت هي الاستعاذة/البسملة قبل الآية الأولى
     if (a1 === 1 && s !== 9 && tm[0] && tm[0][1] > 500) queue.push({ s, a: 0, bism: true, forS: s, url, t: tm[0] });
     for (let a = a1; a <= a2; a++) if (tm[a]) queue.push({ s, a, url, t: tm[a] });
-    queue.forEach(it => edges(it, tm));
+    const L = Math.max(...Object.values(tm).map(x => x[1]));
+    queue.forEach(it => { edges(it, tm); it.L = L; });
   } else if (!r.ayah) return playSurah(s); // قارئ متاح بالسور الكاملة فقط
   else {
     queue = [];
@@ -149,9 +154,29 @@ let seekWait = null;
 function clearSeekWait() {
   if (seekWait) { audio.removeEventListener('loadedmetadata', seekWait.onMeta); audio.removeEventListener('seeked', seekWait.onSeeked); seekWait = null; }
 }
+// بعض ملفات السور لا يعرف المتصفح مدتها الصحيحة (رأس الملف مضلِّل) فيخطئ في القفز داخلها.
+// عندها نجلب بايتات الآيات المطلوبة نفسها: الملفات ثابتة المعدّل، فموضع كل آية في الملف معلوم بالحساب.
+let clip = null;   // { url, blob, b, e } بالملّي ثانية من أول السورة
+const at = () => audio.currentTime * 1000 + (clip && audio.src === clip.blob ? clip.b : 0);
+const wrongLength = (it) => isFinite(audio.duration) && Math.abs(audio.duration * 1000 - it.L) > 12000;
+async function bytes(url, a, z) { const r = await fetch(url, { headers: { Range: `bytes=${a}-${z}` } }); if (r.status !== 206) throw new Error('HTTP ' + r.status); return { d: new Uint8Array(await r.arrayBuffer()), size: +(r.headers.get('content-range') || '').split('/')[1] }; }
+const KBPS = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], HZ = [44100, 48000, 32000];
+async function makeClip(it) {
+  const h = await bytes(it.url, 0, 9), t = h.d, start = t[0] === 73 && t[1] === 68 ? 10 + ((t[6] & 127) << 21 | (t[7] & 127) << 14 | (t[8] & 127) << 7 | (t[9] & 127)) : 0;
+  const { d } = await bytes(it.url, start + 20000, start + 28000);
+  let bps = 0;
+  const len = (i) => (d[i] === 255 && (d[i + 1] & 0xFE) === 0xFA && KBPS[d[i + 2] >> 4] && HZ[(d[i + 2] >> 2) & 3]) ? Math.floor(144000 * KBPS[d[i + 2] >> 4] / HZ[(d[i + 2] >> 2) & 3]) + ((d[i + 2] >> 1) & 1) : 0;
+  for (let i = 0; i < d.length - 4 && !bps; i++) { const n = len(i); if (n && i + n < d.length - 4 && len(i + n)) bps = KBPS[d[i + 2] >> 4] * 125; }
+  if (!bps) throw new Error('mp3');
+  const last = queue[queue.length - 1], a = start + Math.floor(it.b / 1000 * bps), z = Math.min(h.size - 1, start + Math.ceil(last.e / 1000 * bps));
+  const c = await bytes(it.url, a, z);
+  if (clip) URL.revokeObjectURL(clip.blob);
+  clip = { url: it.url, b: it.b, e: last.e, blob: URL.createObjectURL(new Blob([c.d], { type: 'audio/mpeg' })) };
+}
 function playTimed(it) {
   clearSeekWait();
-  const target = it.b / 1000;
+  const inClip = clip && clip.url === it.url && it.b >= clip.b - 5 && it.e <= clip.e + 5, src = inClip ? clip.blob : it.url;
+  const target = Math.max(0, it.b - (inClip ? clip.b : 0)) / 1000;
   const token = { tries: 0 };
   const onSeeked = () => {
     if (seekWait !== token) return;
@@ -163,15 +188,16 @@ function playTimed(it) {
   const doSeek = () => {
     if (seekWait !== token) return;
     audio.pause();
+    if (!inClip && it.L && wrongLength(it)) { makeClip(it).then(() => { if (seekWait === token) playTimed(it); }).catch(() => { if (seekWait === token) { it.L = 0; doSeek(); } }); return; }
     if (Math.abs(audio.currentTime - target) < 0.05) return onSeeked();
     audio.currentTime = target; // التشغيل يبدأ عند حدث seeked فقط، فلا يُسمع جزء من آية أخرى
   };
   token.onMeta = doSeek; token.onSeeked = onSeeked;
   seekWait = token;
   audio.addEventListener('seeked', onSeeked);
-  if (audio.src !== it.url) {
+  if (audio.src !== src) {
     audio.preload = 'auto';
-    audio.src = it.url;
+    audio.src = src;
     audio.addEventListener('loadedmetadata', doSeek, { once: true });
     audio.load();
   } else if (audio.readyState >= 1) doSeek();
@@ -208,13 +234,13 @@ function onItemEnd() {
   }
   playCurrent();
 }
-audio.addEventListener('ended', onItemEnd);
+audio.addEventListener('ended', () => { if (clip && audio.src === clip.blob && queue[qi]?.t) { const k = queue.length - 1; if (qi !== k && !(rep + 1 < opts.ayahRepeat)) qi = k; } onItemEnd(); });
 // ملف السورة الواحد يستمر بلا توقف ولا قفز من آية إلى التي تليها (القفز كان يأكل أول حرف كالواو)، ويتحرك التظليل وحده.
 // لا نوقف الصوت إلا عند تكرار الآية أو نهاية المدى.
 setInterval(() => {
   const it = queue[qi];
   if (opts.mode !== 'ayah' || !it?.t || audio.paused || seekWait || audio.seeking) return;
-  const now = audio.currentTime * 1000; if (now >= it.b - 1500 && now < it.e) return;
+  const now = at(); if (now >= it.b - 1500 && now < it.e) return;
   const n = queue[qi + 1], again = !it.bism && rep + 1 < opts.ayahRepeat;
   if (now >= it.e && now < it.e + 5000 && (again || !n || n.url !== it.url || n.b > it.e + 1500)) { audio.pause(); return onItemEnd(); }
   // الآية التالية، أو الموضع الذي وصل إليه الصوت إن سحب المستمع الشريط أو كانت الشاشة مقفلة
@@ -272,7 +298,7 @@ function updateUi() {
   const now = $('#plNow');
   if (now) { if (it.s) now.innerHTML = `<b>${sname}${it.a && !it.bism ? ` ${arNum(it.a)}` : ''}</b><small>${esc(r.name)}</small>`; else now.textContent = label; }
   const tg = $('#plToggle'); if (tg) tg.innerHTML = icon(audio.paused ? 'play' : 'pause');
-  const dl = $('#plDl'); if (dl) { dl.href = audio.src; dl.title = 'تحميل الملف'; }
+  const dl = $('#plDl'); if (dl) { dl.href = it.url || audio.src; dl.title = 'تحميل الملف'; }
 }
 audio.addEventListener('play', updateUi);
 audio.addEventListener('pause', updateUi);

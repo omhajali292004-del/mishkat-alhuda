@@ -18,8 +18,8 @@ export const CONFIG = {
 
   // التلاوات: مستوى الآية من EveryAyah، ومستوى السورة من MP3Quran
   everyAyahBase: 'https://everyayah.com/data/',
-  mp3QuranApi: 'https://mp3quran.net/api/v3/reciters?language=ar',
-  mp3QuranTiming: 'https://mp3quran.net/api/v3/ayat_timing',
+  mp3QuranApi: 'https://www.mp3quran.net/api/v3/reciters?language=ar',
+  mp3QuranTiming: 'https://www.mp3quran.net/api/v3/ayat_timing',
 
   // القرّاء المطلوبون تحديداً
   reciters: [
