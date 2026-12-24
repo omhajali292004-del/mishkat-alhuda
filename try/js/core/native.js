@@ -90,6 +90,7 @@ class Ears {
 function back({ closeNav, closeSettings }) {
   const vis = (s) => $$(s).filter(e => !e.hidden && e.getClientRects().length).pop(), tap = (s) => { const e = vis(s); e?.click(); return !!e; }, B = document.body.classList;
   App.addListener('backButton', () => {
+    if (tap('.tr [data-k=skip]') || tap('.wl [data-k=back]') || tap('.wl [data-k=skip]')) return;
     const m = $$('.modal-wrap').pop(); if (m) { m.querySelector('[data-x]')?.click(); return; }
     if (tap('.mr-shade') || tap('.mz-shade')) return;
     if ($('#settings')?.classList.contains('open')) return closeSettings();

@@ -7,6 +7,8 @@ import { store, $, $$, esc, hijri, greg, toast, arNum } from './core/util.js';
 import { backup, restore, report } from './core/files.js';
 import { dimmed, notHere, needNet, NET, PACK, usage, remove, mb, native } from './core/packs.js';
 import { icon } from './core/icons.js';
+import { tour, stopTour, resetTours } from './core/tour.js';
+import { needWelcome, welcome } from './core/welcome.js';
 import { pick, card, img, onTurn, KIDS } from './core/promos.js';
 
 // ---------- الأقسام ----------
@@ -151,7 +153,7 @@ function renderSettings() {
     <h3>${esc(t('language'))}</h3>
     <select id="sLang">${LANGS.map(l => `<option value="${l.code}" ${l.code === settings.lang ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
     <h3>${esc(t('theme'))}</h3>
-    <div class="swatches">${THEMES.map(([id, p, b]) => `<button class="swatch ${settings.theme === id ? 'on' : ''}" data-theme-id="${id}" style="background:${p ? `linear-gradient(135deg, ${p} 50%, ${b} 50%)` : 'conic-gradient(#e74c3c,#f1c40f,#2ecc71,#3498db,#9b59b6,#e74c3c)'}">${esc(THEME_T({ kiswah: 'الكسوة', layl: 'الليل', day: 'tDay', warm: 'tWarm', emerald: 'tEmerald', gold: 'tGold', custom: 'tCustom' }[id]))}</button>`).join('')}</div>
+    <div class="swatches">${THEMES.map(([id, p, b]) => `<button class="swatch ${settings.theme === id ? 'on' : ''}" data-theme-id="${id}" style="background:${p ? `linear-gradient(135deg, ${p} 50%, ${b} 50%)` : 'conic-gradient(#e74c3c,#f1c40f,#2ecc71,#3498db,#9b59b6,#e74c3c)'}">${esc(themeName(id))}</button>`).join('')}</div>
     <div id="customBox" class="grid" style="margin-top:10px;grid-template-columns:repeat(2,1fr)" ${settings.theme === 'custom' ? '' : 'hidden'}>
       <label class="field">${esc(t('primary'))}<input type="color" id="cPrimary" value="${settings.custom.primary}"></label>
       <label class="field">${esc(t('accent'))}<input type="color" id="cAccent" value="${settings.custom.accent}"></label>
@@ -164,13 +166,17 @@ function renderSettings() {
     <p class="quran" id="fontPreview" style="font-size:26px;margin:.4em 0">ٱللَّهُ نُورُ ٱلسَّمَٰوَٰتِ وَٱلۡأَرۡضِۚ مَثَلُ نُورِهِۦ كَمِشۡكَوٰةٖ فِيهَا مِصۡبَاحٌۖ</p>
     <p class="small muted">صفحات المصحف تُعرض دائماً بخط حفص العثماني من مجمع الملك فهد، وبترتيب صفحات مصحف المدينة.</p>
     <h3>حجم النص القرآني</h3><input type="range" id="sSize" min="80" max="160" step="5" value="${settings.quranSize}">
+    <h3>شرح الأقسام</h3><p class="small muted">شرح مكتوب قصير يظهر أول ما تدخل كل قسم.</p>
+    <div class="row"><button class="btn" id="sTour">${icon('refresh')}<span>أعد الشروحات</span></button><button class="btn" id="sWel">${icon('sparkle')}<span>اختر اللون والخط والقارئ</span></button></div>
     <h3>حفظ نسختك</h3><p class="small muted">ملف فيه وردك وختمتك وعلاماتك وتقدّمك، تسترجعه في أي جهاز. بلا تسجيل دخول.</p>
     <div class="row"><button class="btn" id="sCopy">${icon('download')}<span>احفظ نسخة</span></button><button class="btn" id="sRs">${icon('refresh')}<span>استرجع نسخة</span></button></div>
     <h3>الملفات المحمّلة</h3><div id="sPk"><p class="small muted">…</p></div>
     <div class="row" style="margin-top:18px"><button class="btn" id="sRep">${icon('info')}<span>بلّغ عن خطأ</span></button><button class="btn" id="sReset">${esc(t('reset'))}</button></div>
     <p class="small muted" style="margin-top:20px">مشكاة الهدى ${CONFIG.version} — كل شيء محفوظ في جهازك وحده. <a class="lnk" href="#about">المصادر والحقوق</a> · <a class="lnk" href="${CONFIG.site}privacy.html" target="_blank" rel="noopener">الخصوصية</a></p>`;
   const s = $('#settings');
-  if (native()) import('./core/alerts.js').then(m => m.panel($('#sAl'))).catch(() => {});
+  import('./core/alerts.js').then(m => m.panel($('#sAl'))).catch(() => {});
+  $('#sTour', s).onclick = () => { resetTours(); closeSettings(); toast('ستظهر الشروحات عند دخول كل قسم'); const r = currentRoute(); tour(r.id, r.arg); };
+  $('#sWel', s).onclick = () => { closeSettings(); hello(); };
   s.querySelector('[data-close]').onclick = toggleSettings;
   $('#sLang', s).onchange = e => { settings.lang = e.target.value; commit(true); };
   $$('[data-theme-id]', s).forEach(b => b.onclick = () => { settings.theme = b.dataset.themeId; commit(); renderSettings(); });
@@ -221,7 +227,7 @@ const REMIND = { times: 'نبّهني وقت الصلاة', azkar: 'ذكّرني
 const openAlerts = () => { store.set('alSeen', 1); if (!$('#settings').classList.contains('open')) toggleSettings(); $('#settings').scrollTop = 0; };
 
 async function route() {
-  const { id, arg } = currentRoute();
+  const { id, arg } = currentRoute(); stopTour();
   if (typeof cleanup === 'function') { try { cleanup(); } catch {} }
   cleanup = null;
   const view = $('#view');
@@ -245,6 +251,7 @@ async function route() {
   if (native() && REMIND[id]) { const h = $('.page-head', view); if (h) { h.insertAdjacentHTML('beforeend', `<button type="button" class="btn al-b">${icon('bell')}<span>${REMIND[id]}</span></button>`); $('.al-b', h).onclick = (e) => { e.stopPropagation(); openAlerts(); }; } }
   view.focus({ preventScroll: true });
   window.scrollTo(0, 0);
+  if (currentRoute().id === id) tour(id, arg);
 }
 
 // ---------- الصفحة الرئيسية ----------
@@ -332,8 +339,13 @@ function toggleFocus(force) {
 }
 export { toggleFocus };
 
+const themeName = (id) => THEME_T({ kiswah: 'الكسوة', layl: 'الليل', day: 'tDay', warm: 'tWarm', emerald: 'tEmerald', gold: 'tGold', custom: 'tCustom' }[id]);
+const hello = () => welcome({ settings, commit, themes: THEMES, themeName, fonts: UI_FONTS, needFont });
+
 // ---------- الإقلاع ----------
 applySettings();
+if (needWelcome() && lang() === 'ar') hello();
+import('./core/adhan.js').then(m => m.watch());
 document.documentElement.style.setProperty('--qscale', settings.quranSize / 100);
 renderNav(); onTurn(renderNav);
 updateDate();

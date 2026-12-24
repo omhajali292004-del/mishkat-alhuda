@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Human } from './sim3d-human.js';
+import { liftView } from './sim3d-wudu.js';
 import { NOISE } from './sim3d-fx.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -118,5 +119,5 @@ export function tayammumScene(k) {
     if (cur.id === 'blow') { while (acc > .03) { acc -= .03; if (st > 1.1 && st < 2.6 && Math.random() < .8) { const c = palmC(Math.random() < .5 ? 'R' : 'L'); dust.puff(c.add(V3(rnd(.03), .012, rnd(.03))), v.copy(me.rig.dir('head', [0, -.25, -1])).multiplyScalar(.5 + Math.random() * .5).add(V3(rnd(.08), .05, rnd(.08))), .03, .14 + Math.random() * .14, .8 + Math.random() * .6, .15); } if (st > 3.3 && st < 5.05 && Math.abs(((st - 3.35) / .56 + .5) % 1 - .5) < .07) dust.puff(tmp.set(rnd(.01), .66 + rnd(.04), -.40 + rnd(.05)), v.set(rnd(.3), .02 + Math.random() * .1, rnd(.3)), .03, .12 + Math.random() * .12, .7, .15); } }
     dust.update(d || 1e-5); });
   const hide = (h) => me.root.traverse(o => { if (o.isMesh && (/^(Head|Cap)/.test(o.name) || o.userData.shell)) o.visible = !h; }); let hid = false; eng.eyes = (c) => { if (!hid) { hide(true); hid = true; } c.position.copy(me.rig.pt('head', [0, 1.715, -.135])); c.lookAt(me.rig.pt('head', [0, 1.42, -.60])); }; eng.updaters.add(() => { if (hid && eng.mode !== 'eyes') { hide(false); hid = false; } });
-  eng.fp.ground = duneH; eng.fp.bounds = 26; eng.fp.center = V3(0, 0, 0); eng.fp.speed = 1.8; eng.fp.eye = 1.6; eng.camera.position.set(2.4, 1.5, -3); eng.orbit.target.set(0, .6, 0); return steps;
+  eng.fp.ground = duneH; eng.fp.bounds = 26; eng.fp.center = V3(0, 0, 0); eng.fp.speed = 1.8; eng.fp.eye = 1.6; eng.camera.position.set(2.4, 1.5, -3); eng.orbit.target.set(0, .6, 0); liftView(eng); return steps;
 }

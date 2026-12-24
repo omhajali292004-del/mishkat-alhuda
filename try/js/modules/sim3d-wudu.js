@@ -106,6 +106,14 @@ const CAM = {
   dhikr: [[1.30, 1.42, -1.95], [.02, .74, -.24]],
 };
 
+/** يرفع المشهد قليلاً حتى لا تغطي لوحةُ الشرح اليدين والماء */
+export function liftView(eng) {
+  let v = 0; eng.updaters.add((dt) => {
+    const c = eng.camera, cv = eng.renderer.domElement, h = cv.clientHeight, w = cv.clientWidth, el = document.getElementById('snCard'), on = eng.mode === 'guided' && el && el.offsetParent !== null;
+    const to = on && h ? Math.min(.17, el.offsetHeight / h * .42) : 0; v += (to - v) * Math.min(1, dt * 3); if (Math.abs(to - v) < .001) v = to;
+    if (v > .002) c.setViewOffset(w, h, 0, v * h, w, h); else if (c.view?.enabled) c.clearViewOffset();
+  }); eng.trash.push(() => eng.camera.clearViewOffset());
+}
 /** يبني المشهد ويعيد خطواته. k: {eng, GL, ctl:{playing,speed,mode}, soundOn} */
 export function wuduScene(k) {
   const { eng, GL, ctl } = k, S = eng.scene; eng.studio(true);
@@ -166,5 +174,5 @@ export function wuduScene(k) {
   eng.updaters.add((dt) => { const d = ctl.playing() ? dt * Math.min(ctl.speed(), 4) : 0; if (!wk) return; const e = eng.mode === 'eyes'; if (e !== hid) hide(hid = e); me.step(poseAt(wk, st), dt, T); me.sync(T); if (fem) me.under(uk += clamp((wk.id === 'head' || wk.id === 'ears' ? 1 : 0) - uk, -dt * 3, dt * 3)); water(d || dt * .0001); });
   eng.eyes = (c) => { const p = me.rig.pt('head', [0, 1.715, -.135]), t = me.rig.pt('head', [0, 1.45, -.60]); c.position.copy(p); c.lookAt(t); };
   eng.fp.ground = () => 0; eng.fp.bounds = 3.3; eng.fp.center = V3(0, 0, 1.2); eng.fp.speed = 1.3; eng.fp.eye = 1.6; eng.camera.position.set(1.9, 1.7, -2.2); eng.orbit.target.set(0, .8, -.2);
-  void sun; void key; return steps;
+  liftView(eng); void sun; void key; return steps;
 }

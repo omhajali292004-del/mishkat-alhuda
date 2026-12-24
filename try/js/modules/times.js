@@ -94,6 +94,7 @@ export async function mount(view) {
         </div>
       </div>
     </div>
+    <div class="card" id="tAl" style="margin-top:14px"></div>
     <div class="times-grid" style="margin-top:14px">
       ${KEYS.map(k => `<div class="ptime ${k === nx.key ? 'next' : ''}"><span>${esc(t(k))}</span><b>${esc(fmt(pt[k], loc.tz))}</b></div>`).join('')}
     </div>
@@ -124,6 +125,7 @@ export async function mount(view) {
     $('#tHanafi').onchange = e => { loc.hanafi = e.target.checked; saveLocation(loc); render(); };
     $('#tLocate').onclick = locate;
 
+    import('../core/alerts.js').then(m => m.panel($('#tAl'))).catch(console.error);
     // الجدول الشهري
     const now = new Date(), y = now.getFullYear(), m = now.getMonth();
     const days = new Date(y, m + 1, 0).getDate();
@@ -163,5 +165,5 @@ export async function mount(view) {
   }
 
   render();
-  return () => clearInterval(timer);
+  return () => { clearInterval(timer); import('../core/adhan.js').then(m => { if (!$('#adhanBar')) m.hush(); }); };
 }

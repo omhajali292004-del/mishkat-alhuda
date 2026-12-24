@@ -4,7 +4,7 @@
 //  ويبث حدث 'mishkat:ayah' لتظليل الآية الجارية في المصحف.
 // =====================================================================
 import { CONFIG } from '../config.js';
-import { store, $, esc, pad3, remote, Q, toast, arNum, SURAHS } from './util.js';
+import { store, $, esc, pad3, remote, Q, toast, arNum, SURAHS, modal } from './util.js';
 import { icon } from './icons.js';
 import { playing, ended } from './media.js';
 
@@ -270,7 +270,7 @@ function show() {
     <button class="icon-btn" id="plPrev" aria-label="السابق">${icon('skipPrev')}</button>
     <button class="icon-btn" id="plToggle" aria-label="تشغيل/إيقاف">${icon('pause')}</button>
     <button class="icon-btn" id="plNext" aria-label="التالي">${icon('skipNext')}</button>
-    <span class="now" id="plNow"></span>
+    <button type="button" class="now" id="plNow" aria-label="غيّر القارئ"></button>
     <input class="prog" id="plProg" type="range" min="0" max="100" value="0" aria-label="التقدم">
     <select id="plRec" aria-label="القارئ" style="width:auto">${reciters.map(r => `<option value="${r.id}" ${r.id === opts.reciter ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
     <a class="btn sm" id="plDl" target="_blank" rel="noopener" download aria-label="تحميل">${icon('download')}</a>
@@ -279,24 +279,33 @@ function show() {
   $('#plPrev').onclick = () => { if (opts.mode === 'ayah' && qi > 0) { qi--; rep = 0; playCurrent(); } else audio.currentTime = 0; };
   $('#plNext').onclick = () => { if (opts.mode === 'ayah' && qi < queue.length - 1) { qi++; rep = 0; playCurrent(); } };
   $('#plProg').oninput = e => { if (audio.duration) audio.currentTime = audio.duration * e.target.value / 100; };
-  $('#plRec').onchange = e => {
-    setReciter(e.target.value);
+  $('#plNow').onclick = () => { if (queue[qi]?.s) pickReciter(); };
+  $('#plRec').onchange = e => useReciter(e.target.value);
+  $('#plClose').onclick = stop;
+  updateUi();
+}
+/** يغيّر القارئ ويكمل من الآية نفسها إن كانت التلاوة جارية */
+export function useReciter(id) {
+    setReciter(id); const sel = $('#plRec'); if (sel) sel.value = id;
+    if ($('#player')?.hidden !== false) return;
     const it = queue[qi];
     if (!it) return;
     const nr = getReciter();
     if (opts.mode === 'surah' || (!nr.ayah && !nr.timed)) playSurah(it.s);
-    else if (nr.timed || it.t) playRange(it.s, Math.max(1, it.a), queue[queue.length - 1].a, { ayahRepeat: opts.ayahRepeat, rangeRepeat: opts.rangeRepeat });
+    else if (nr.timed || it.t) playRange(it.s, Math.max(1, it.a), queue[queue.length - 1].a, { ayahRepeat: opts.ayahRepeat, rangeRepeat: opts.rangeRepeat, ...(opts.flow ? { toEndOfSurah: true, flow: true } : {}) });
     else { if (it.bism) qi++; playCurrent(); }
-  };
-  $('#plClose').onclick = stop;
-  updateUi();
+}
+/** قائمة القرّاء: ضغطة واحدة تختار وتغلق */
+export function pickReciter(done) {
+  const m = modal('اختر القارئ', `<div class="rc-pick">${reciters.map(r => `<button type="button" data-id="${r.id}" class="${r.id === opts.reciter ? 'on' : ''}"><span><b>${esc(r.name)}</b>${r.miss ? `<small>ينقصه ${arNum(r.miss.length)} سور</small>` : ''}</span>${icon('check')}</button>`).join('')}</div>`);
+  m.el.classList.add('low', 'rc-w'); m.body.onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b) return; m.close(); if (b.dataset.id !== opts.reciter) useReciter(b.dataset.id); done?.(); };
 }
 function updateUi() {
   const it = queue[qi]; if (!it) return;
   const r = getReciter();
   const sname = SURAHS[(it.bism ? it.forS : it.s) - 1] || '';
   const now = $('#plNow');
-  if (now) { if (it.s) now.innerHTML = `<b>${sname}${it.a && !it.bism ? ` ${arNum(it.a)}` : ''}</b><small>${esc(r.name)}</small>`; else now.textContent = label; }
+  if (now) { if (it.s) now.innerHTML = `<b>${sname}${it.a && !it.bism ? ` ${arNum(it.a)}` : ''}</b><small>${esc(r.name)} ${icon('down')}</small>`; else now.textContent = label; }
   const tg = $('#plToggle'); if (tg) tg.innerHTML = icon(audio.paused ? 'play' : 'pause');
   const dl = $('#plDl'); if (dl) { dl.href = it.url || audio.src; dl.title = 'تحميل الملف'; }
 }

@@ -496,12 +496,12 @@ export async function mount(view, ctx) {
   function opts() {
     const m = modal('خيارات العرض', `<h4>لون الصفحة</h4><div class="mz-skins">${[['paper', 'ورقي'], ['white', 'أبيض'], ['night', 'ليلي']].map(([k, n]) => `<button data-s="${k}" class="sk-${k}">${n}</button>`).join('')}</div>
       <h4>طريقة القراءة</h4><div class="seg" id="mzM"><button data-m="page">صفحات المصحف</button><button data-m="text">خط كبير</button></div><label class="mt-size big" id="mzF"><span>أ</span><input type="range" min="20" max="48" value="${st.fs}" aria-label="حجم الخط"><b>أ</b></label>
-      <h4>القارئ</h4><select id="mRec">${P.reciters.map(r => `<option value="${r.id}" ${r.id === P.currentReciter() ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+      <h4>القارئ</h4><button type="button" class="btn block" id="mRec"></button>
       <p class="ok-l">${icon('check')} المصحف كله يعمل بدون نت.</p><p class="small muted">الخط: حفص العثماني، الإصدار ٢٠، مجمع الملك فهد لطباعة المصحف الشريف. الخط والنص من ${CREDIT}</p>`);
     m.body.insertAdjacentHTML('beforeend', '<button class="btn block" id="mzRep">بلّغ عن خطأ في المصحف</button>'); $('#mzRep', m.el).onclick = () => report(`المصحف، صفحة ${arNum(page)}`);
     const pt = () => { $$('[data-s]', m.el).forEach(b => b.classList.toggle('on', b.dataset.s === root.dataset.skin)); $$('[data-m]', m.el).forEach(b => b.classList.toggle('on', b.dataset.m === st.mode)); $('#mzF', m.el).hidden = st.mode !== 'text'; }; pt();
     m.body.addEventListener('click', async (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s) { st.skin = b.dataset.s; saveSt(); skin(); pt(); } if (b.dataset.m) { setMode(b.dataset.m); pt(); } });
-    $('#mzF input', m.el).oninput = (e) => { st.fs = +e.target.value; saveSt(); textBox.style.setProperty('--fs', st.fs + 'px'); }; $('#mRec', m.el).onchange = (e) => P.setReciter(e.target.value);
+    $('#mzF input', m.el).oninput = (e) => { st.fs = +e.target.value; saveSt(); textBox.style.setProperty('--fs', st.fs + 'px'); }; const rn = () => { $('#mRec', m.el).innerHTML = `${esc(P.getReciter(P.currentReciter()).name)} ${icon('down')}`; }; rn(); $('#mRec', m.el).onclick = () => P.pickReciter(rn);
   }
   $('#mGoto', view).onclick = $('#mIndex', view).onclick = index; $('#mFind', view).onclick = find; $('#mMore', view).onclick = opts; $('#mBm', view).onclick = () => { const f = firstOf(page); addBm(f[2], f[3]); }; $('#mMode', view).onclick = () => setMode(st.mode === 'text' ? 'page' : 'text');
   $('#mSlide', view).oninput = (e) => { const n = +e.target.value, f = firstOf(n); $('#mSurahName', view).textContent = `سورة ${SURAHS[f[2] - 1]}`; $('#mInfo', view).textContent = `صفحة ${arNum(n)}`; }; $('#mSlide', view).onchange = (e) => goto(+e.target.value);
