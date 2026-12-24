@@ -1,0 +1,10 @@
+<!DOCTYPE html><meta charset=utf-8><meta name=robots content=noindex><pre id=o>…</pre><script type=module>
+const o=document.getElementById('o'),P=s=>o.textContent+='\n'+s;
+const BR={3:[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320],2:[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160]},SR={3:[44100,48000,32000],2:[22050,24000,16000],0:[11025,12000,8000]};
+function fr(b,i){if(b[i]!==255||(b[i+1]&0xE0)!==0xE0)return null;const v=(b[i+1]>>3)&3,l=(b[i+1]>>1)&3;if(l!==1||v===1)return null;const br=(v===3?BR[3]:BR[2])[b[i+2]>>4],sr=SR[v][(b[i+2]>>2)&3];if(!br||!sr)return null;const n=v===3?1152:576;return{br,sr,n,len:Math.floor(n/8*br*1000/sr)+((b[i+2]>>1)&1)}}
+for(const u of['abdullah-qarafi/r1/002','abdullah-qarafi/r1/055','ahmad-hudhaifi/r1/002','ahmad-hudhaifi/r1/055']){const U='https://cdn.mp3quran.net/audio/'+u+'.mp3';
+try{const r=await fetch(U,{headers:{Range:'bytes=0-4095'}});const b=new Uint8Array(await r.arrayBuffer());P(u+' '+r.status+' type '+r.type+' len '+b.length+' CR '+r.headers.get('content-range')+' CL '+r.headers.get('content-length'));
+P([...b.slice(0,220)].map(x=>x>31&&x<127?String.fromCharCode(x):'.').join(''));
+const a=new Audio();a.preload='metadata';a.src=U;await new Promise(z=>{a.onloadedmetadata=z;a.onerror=z;setTimeout(z,15000)});P('duration '+a.duration);
+if(b.length<5000)for(const at of[0,100000,1e6,5e6,2e7,5e7]){const q=await fetch(U,{headers:{Range:`bytes=${at}-${at+40000}`}});if(q.status!==206){P(at+' '+q.status);continue}const c=new Uint8Array(await q.arrayBuffer());let i=0,l=[];for(;i<c.length-4;){const f=fr(c,i),g=f&&fr(c,i+f.len);if(f&&(g||l.length)){l.push(f.br+'/'+f.sr);i+=f.len}else i++}const m={};l.forEach(x=>m[x]=(m[x]||0)+1);P(at+': '+JSON.stringify(m))}
+}catch(e){P(u+' ERR '+e)}}P('DONE')</script>
