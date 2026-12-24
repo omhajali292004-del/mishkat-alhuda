@@ -286,7 +286,7 @@ h1, h2 { font-weight: 700; text-wrap: balance; }
 .sn-x { font-size: 13px; line-height: 1.8; } .sn-x:not(:empty) { margin-top: 6px; } .sn-x > div { display: inline-block; margin-inline-start: 6px; } .sn-x .sim-skip { margin-top: 4px; min-height: 34px; padding: 4px 12px; background: rgb(255 255 255 / .12); color: #fff; border-color: rgb(255 255 255 / .25); }
 .sn-d { max-height: 190px; overflow-y: auto; margin-top: 6px; overscroll-behavior: contain; } .sn-d p { margin: 0 0 6px; font-size: 15px; line-height: 1.8; } .sn-d .sn-s { font-family: var(--quran-font, 'Amiri', serif); font-size: 18px; color: #ffe9ae; } .sn-d .sn-n { font-size: 13.5px; opacity: .88; }
 .sn-c { display: flex; gap: 6px; margin-top: 8px; } .sn-c button { flex: 1; min-width: 40px; height: 40px; border-radius: 12px; border: 1px solid rgb(255 255 255 / .2); background: rgb(255 255 255 / .08); color: #fff; display: inline-flex; gap: 6px; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; } .sn-c button[data-v] { flex: 1.7; min-width: max-content; padding: 0 9px; } .sn-c svg { width: 18px; height: 18px; } .sn-c .on { background: #e2bd52; color: #17130a; border-color: transparent; }
-.sim:has(.sn:not([hidden])) .sim-toast { bottom: auto; top: 88px; }
+.sim:has(.sn:not([hidden])) .sim-toast, .sim.fp .sim-toast { bottom: auto; top: 104px; }
 @media (max-width: 700px) { .sim { height: 72vh; height: 72svh; } }
 .sim.sim-max .sn-card { bottom: calc(10px + env(safe-area-inset-bottom)); }
 
@@ -587,3 +587,4 @@ button.hm-r { width: 100%; border: 0; border-bottom: 1px solid var(--line); back
 .sim-nt { z-index: 10050; } .sim-nt .modal { max-width: 440px; } .sim-nt .modal-body p { margin: 0 0 16px; font-size: 17px; line-height: 1.95; } .sim-nt .btn { width: 100%; min-height: 50px; justify-content: center; }
 @media (max-width: 520px) { .sim-play { gap: 6px; } .sim-play #sReplay span, .sim-play #sPlay span { display: none; } .sim-play .btn { min-width: 48px; padding-inline: 10px; white-space: nowrap; } .sim-play #sPrev, .sim-play #sNext { flex: 1 1 auto; } .sim-play select { flex: 0 0 66px; padding-inline: 8px; } }
 .sim-mm { margin: 8px 0; padding: 8px 13px; border-radius: 12px; background: color-mix(in srgb, #2f7fb8 13%, transparent); border-inline-start: 4px solid #2f7fb8; font-size: 14.5px; line-height: 1.8; } .sn-d .sim-mm { background: rgb(120 185 230 / .16); border-color: #8cc4ea; }
+@media (max-width: 340px) { .sn-c { gap: 4px; } .sn-c button { padding-inline: 7px; min-width: 0; } }

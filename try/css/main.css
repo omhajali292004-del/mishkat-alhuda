@@ -248,7 +248,9 @@ th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: st
 .joy { position: absolute; bottom: 18px; inset-inline-start: 18px; width: 120px; height: 120px; border-radius: 50%; background: rgb(255 255 255 / .1); border: 2px solid rgb(255 255 255 / .25); display: none; touch-action: none; }
 .joy i { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgb(255 255 255 / .45); }
 .sim.fp .joy { display: block; }
-.sim-hint { position: absolute; top: 10px; inset-inline-start: 12px; color: #dfe; font-size: 13px; background: rgb(0 0 0 / .4); padding: 6px 10px; border-radius: 8px; }
+.sim-hint { position: absolute; bottom: 18px; inset-inline-end: 12px; max-width: calc(100% - 170px); color: #dfe; font-size: 13px; line-height: 1.6; background: rgb(0 0 0 / .45); padding: 6px 10px; border-radius: 8px; pointer-events: none; }
+.sim-hint .kb { display: none; } @media (hover: hover) and (pointer: fine) { .sim-hint .kb { display: inline; } .sim-hint .th { display: none; } }
+@media (max-width: 370px) { .sim:has(.ih-pill:not([hidden])) .sim-q { padding-inline: 6px 2px; } .sim:has(.ih-pill:not([hidden])) .sim-q > svg { display: none; } }
 
 /* ---------- المواقيت والقبلة ---------- */
 .times-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
@@ -959,7 +961,7 @@ a.hs:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
 .sim-load-err p { margin: 0 0 8px; font-size: 13px; opacity: .9; }
 
 /* ===== المحاكاة: منظور «أنت»، التنبيهات، الملاحظات، آداب زمزم ===== */
-.sim-chip { position: absolute; top: 10px; inset-inline-start: 10px; z-index: 4; font: inherit; font-size: 12.5px; font-weight: 700; padding: 7px 12px; border-radius: 99px; border: 1px solid rgb(217 180 90 / .7); background: rgb(6 30 22 / .72); color: #f6e7bd; cursor: pointer; backdrop-filter: blur(6px); }
+.sim-chip { position: absolute; top: 56px; inset-inline-end: 10px; z-index: 4; font: inherit; font-size: 12.5px; font-weight: 700; padding: 7px 12px; border-radius: 99px; border: 1px solid rgb(217 180 90 / .7); background: rgb(6 30 22 / .72); color: #f6e7bd; cursor: pointer; backdrop-filter: blur(6px); }
 .sim-chip.on { background: rgb(217 180 90 / .92); color: #1b1405; }
 .sim-toast { position: absolute; bottom: 14px; inset-inline: 12px; z-index: 4; padding: 10px 14px; border-radius: 14px; background: rgb(6 30 22 / .82); color: #fff; font-size: 14px; line-height: 1.7; border: 1px solid rgb(217 180 90 / .6); box-shadow: 0 8px 20px rgb(0 0 0 / .3); backdrop-filter: blur(6px); }
 .sim-toast b { color: #ffd76a; }

@@ -70,7 +70,9 @@ function faceTo(o, vx, vz) { o.rotation.y = Math.atan2(-(vx - o.position.x), -(v
 const SILENT = /قراءة الفاتحة|القيام للركعة الثانية|ركعتا الطواف|الرقيّ على الصفا|السعي بين|النفرة إلى مزدلفة|المبيت بمزدلفة|طواف الإفاضة/;
 const RUKN = 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ';
 // الحديث يُعرض وحده منسوباً إلى قائله ﷺ بتخريجه، ولا يُدمج في كلامنا
-const hadithOf = (s) => s.hadith ? `<div class="sim-hd"><b>قال النبي صلى الله عليه وسلم:</b><p>«${s.hadith[0]}»</p><small>${s.hadith[1]}</small></div>` : '';
+// خبر عن فعل النبي ﷺ يرويه صحابي: يُنسب إلى راويه ولا يُكتب «قال النبي»
+const atharOf = (s) => s.athar ? `<div class="sim-hd"><b>${s.athar[0]}</b><p>«${s.athar[1]}»</p><small>${s.athar[2]}</small></div>` : '';
+const hadithOf = (s) => atharOf(s) + (s.hadith ? `<div class="sim-hd"><b>قال النبي صلى الله عليه وسلم:</b><p>«${s.hadith[0]}»</p><small>${s.hadith[1]}</small></div>` : '');
 const mamum = (s) => s.mm ? `<div class="sim-mm"><b>${WHOIS === 'f' ? 'المأمومة' : 'المأموم'}:</b> ${s.mm}</div>` : '';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1257,7 +1259,7 @@ export async function mount(view, ctx) {
     <div class="ih-card" id="ihCard" role="dialog" aria-label="محظورات الإحرام" hidden></div>
     <span class="sim-fps" id="simFps" ${store.get('fps') ? '' : 'hidden'}>— fps</span>
     <label class="sim-q" title="جودة الرسومات"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><select id="simQ" aria-label="جودة الرسومات"><option value="low">جودة منخفضة</option><option value="med">جودة متوسطة</option><option value="high">جودة عالية</option></select></label>
-    <div class="sim-hint" id="simHint" hidden>اسحب للنظر • W A S D أو الأسهم للتحرك • Shift للإسراع</div>
+    <div class="sim-hint" id="simHint" hidden><span class="th">اسحب الشاشة للنظر، وحرّك الدائرة للمشي</span><span class="kb">اسحب للنظر • W A S D أو الأسهم للتحرك • Shift للإسراع</span></div>
     <div class="joy" id="joy"><i></i></div>
     <button class="sim-chip" id="camNear" hidden></button>
     <div class="sim-toast" id="simToast" hidden></div>
@@ -1459,8 +1461,8 @@ export async function mount(view, ctx) {
     const counter = (n, total, word) => `<span class="badge" style="background:#c9a227;color:#1b1405">${word} ${arNum(n)} / ${arNum(total)}</span>`;
     // الطواف: الكعبة عن اليسار، ويبدأ كل شوط بمحاذاة الحجر الأسود فيتوقف لحظة يستقبله ويشير بيمناه ويكبّر
     // umrah = طواف القدوم/العمرة: اضطباع ورَمَل في الثلاثة الأولى؛ وفي طواف الإفاضة يطوف بثيابه بلا اضطباع ولا رمل
-    const tawaf = (label7, note, { umrah = true, say } = {}) => ({
-      t: label7, d: note, say, dur: 60, stage: 'haram', free: true,
+    const tawaf = (label7, note, { umrah = true, say, tip } = {}) => ({
+      t: label7, d: note, say, note: tip, dur: 60, stage: 'haram', free: true,
       cam: () => { const p = env.haram.P.stone; return [V3(p.x * 3.6, 7, p.z * 3.6), V3(p.x, 1.6, p.z)]; },
       run: (cap) => { mode = 'rite'; eng.scene.userData.clear = null; return tawafRun(me, ps, env.haram.P, cap, { umrah }); },
     });
@@ -1519,14 +1521,16 @@ export async function mount(view, ctx) {
     });
     const S = [
       poseStep('الإحرام من الميقات', 'يغتسل ويتطيّب في بدنه، ويلبس الإزار والرداء، وينوي العمرة ويلبّي.', 'miqat', { pos: V3(0, 0, -6), rot: Math.PI }, P.dua, () => [V3(3.5, 2, 1.5), V3(0, 1.4, -8)], 'لَبَّيْكَ اللَّهُمَّ عُمْرَةً — لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ، لَبَّيْكَ لَا شَرِيكَ لَكَ لَبَّيْكَ'),
-      poseStep('الوصول إلى المسجد الحرام', 'يدخل المسجد مقدّماً رجله اليمنى قائلاً دعاء الدخول، ويقطع التلبية عند بدء الطواف.', 'haram', () => ({ pos: V3(45, 0, -30), rot: facing(V3(45, 0, -30), V3(0, 0, 0)) }), P.stand, () => [V3(70, 18, -55), V3(0, 6, 0)], 'بِسْمِ اللَّهِ وَالصَّلَاةُ وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ، اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ', 8),
+      poseStep('الوصول إلى المسجد الحرام', 'يدخل المسجد مقدّماً رجله اليمنى قائلاً دعاء الدخول، ويقطع التلبية عند بدء الطواف.', 'haram', () => ({ pos: V3(45, 0, -30), rot: facing(V3(45, 0, -30), V3(0, 0, 0)) }), P.stand, () => [V3(70, 18, -55), V3(0, 6, 0)], 'بِسْمِ اللَّهِ وَالصَّلَاةُ وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ، اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ', 8, null,
+        { note: '<b>لا يضطبع الآن:</b> يبقى الكتفان مستورين حتى يصل إلى الحجر الأسود ويريد بدء الطواف.' }),
       poseStep('استقبال الحجر الأسود والإشارة إليه', 'يبدأ الطواف من محاذاة الحجر الأسود: يستقبله، فإن تيسّر استلمه بيده وقبّله، وإلا أشار إليه بيده اليمنى وكبّر، ولا يزاحم أحداً.', 'haram', () => { const s0 = H().stone, d = s0.clone().setY(0).normalize(); const pos = s0.clone().add(d.multiplyScalar(2.2)); return { pos, rot: facing(pos, s0) }; }, null, () => { const s0 = H().stone, d = s0.clone().setY(0).normalize(), side = V3(-d.z, 0, d.x); return [s0.clone().add(d.clone().multiplyScalar(6.5)).add(side.multiplyScalar(2.5)).setY(2.2), s0.clone().setY(1.4)]; }, 'بِسْمِ اللَّهِ، وَاللَّهُ أَكْبَرُ', 8,
         [[0, P.stand], [1.6, P.ishara, 1.2], [5, P.stand, 1.1]],
-        { note: 'الإشارة تكون <b>باليد اليمنى مرة واحدة</b> مع التكبير، <b>ولا يقبّل يده</b> بعد الإشارة. وتتكرر عند محاذاته في بداية كل شوط.', onRun: () => { setTimeout(() => toast('<b>الإشارة:</b> يرفع يمناه نحو الحجر الأسود ويقول: «بسم الله، والله أكبر»', 4200), 1100 / speed); marker(H().stone.clone().add(H().stone.clone().setY(0).normalize().multiplyScalar(2.2)), null, 0xffd24a); } }),
-      tawaf('الطواف سبعة أشواط', 'يجعل الكعبة عن يساره، ويطوف سبعة أشواط، يرمل في الثلاثة الأولى، ويستلم الركن اليماني إن تيسّر، ويقول بين الركنين:', { say: RUKN }),
-      poseStep('ركعتا الطواف خلف المقام', 'يصلي ركعتين خلف مقام إبراهيم يقرأ فيهما بعد الفاتحة الكافرون في الأولى والإخلاص في الثانية.', 'haram', () => { const m = H().maqam, dir = m.clone().normalize(); const pos = m.clone().add(dir.multiplyScalar(4)); return { pos, rot: facing(pos, V3(0, 0, 0)) }; }, null, () => { const m = H().maqam, d = m.clone().setY(0).normalize(), p = m.clone().setY(0).add(d.clone().multiplyScalar(4)), sd = V3(-d.z, 0, d.x); return me.real ? [p.clone().add(sd.multiplyScalar(3.5)).add(d.clone().multiplyScalar(-1.7)).setY(1.35), p.clone().add(d.clone().multiplyScalar(-.38)).setY(.78)] : [p.clone().add(sd.multiplyScalar(2.6)).add(d.clone().multiplyScalar(-1.5)).setY(1.45), p.clone().setY(.72)]; }, 'قال الله تعالى: ﴿وَاتَّخِذُوا مِنْ مَقَامِ إِبْرَاهِيمَ مُصَلًّى﴾', 14,
+        { outfit: 'idtiba', athar: ['عن ابن عباس رضي الله عنهما:', 'أن النبي صلى الله عليه وسلم اضطبع فاستلم وكبّر، ثم رمل ثلاثة أطواف', 'أبو داود (١٨٨٩)، وصححه الألباني'],
+          note: '<b>الاضطباع يبدأ من هنا</b>، قبل استلام الحجر أو الإشارة إليه، وهو سنة للرجل: يجعل وسط ردائه تحت إبطه الأيمن، وطرفيه على كتفه الأيسر، فينكشف كتفه الأيمن. ويبقى كذلك في الأشواط السبعة كلها.<br>الإشارة تكون <b>باليد اليمنى مرة واحدة</b> مع التكبير، <b>ولا يقبّل يده</b> بعد الإشارة. وتتكرر عند محاذاته في بداية كل شوط.', onRun: () => { const c0 = current; if (!me.fem) toast('<b>الاضطباع:</b> يكشف كتفه الأيمن قبل أن يبدأ الطواف', 3000); setTimeout(() => { if (current === c0) toast(me.fem ? '<b>الإشارة:</b> ترفع يمناها نحو الحجر الأسود وتقول: «بسم الله، والله أكبر»' : '<b>الإشارة:</b> يرفع يمناه نحو الحجر الأسود ويقول: «بسم الله، والله أكبر»', 4200); }, (me.fem ? 1100 : 3100) / speed); marker(H().stone.clone().add(H().stone.clone().setY(0).normalize().multiplyScalar(2.2)), null, 0xffd24a); } }),
+      tawaf('الطواف سبعة أشواط', 'يجعل الكعبة عن يساره، ويطوف سبعة أشواط، يرمل في الثلاثة الأولى، ويستلم الركن اليماني إن تيسّر، ويقول بين الركنين:', { say: RUKN, tip: '<b>الاضطباع:</b> يبقى كتفه الأيمن مكشوفاً في الأشواط السبعة كلها، فإذا أتمّ السابع غطّى كتفيه قبل أن يصلي الركعتين.' }),
+      poseStep('ركعتا الطواف خلف المقام', 'إذا انتهى من الطواف غطّى كتفيه، ثم صلى ركعتين خلف مقام إبراهيم، يقرأ فيهما بعد الفاتحة الكافرون في الأولى والإخلاص في الثانية. فإن لم يتيسّر خلف المقام صلّاهما في أي مكان من الحرم.', 'haram', () => { const m = H().maqam, dir = m.clone().normalize(); const pos = m.clone().add(dir.multiplyScalar(4)); return { pos, rot: facing(pos, V3(0, 0, 0)) }; }, null, () => { const m = H().maqam, d = m.clone().setY(0).normalize(), p = m.clone().setY(0).add(d.clone().multiplyScalar(4)), sd = V3(-d.z, 0, d.x); return me.real ? [p.clone().add(sd.multiplyScalar(3.5)).add(d.clone().multiplyScalar(-1.7)).setY(1.35), p.clone().add(d.clone().multiplyScalar(-.38)).setY(.78)] : [p.clone().add(sd.multiplyScalar(2.6)).add(d.clone().multiplyScalar(-1.5)).setY(1.45), p.clone().setY(.72)]; }, 'قال الله تعالى: ﴿وَاتَّخِذُوا مِنْ مَقَامِ إِبْرَاهِيمَ مُصَلًّى﴾', 14,
         [[0, P.takbir], [1, P.qabd], [3.5, P.ruku], [5, P.itidal], [6, P.kneel, .6], [6.6, P.sujud], [8, P.jalsa], [9.2, P.sujud], [10.6, P.tashahhud], [13, P.taslimR], [14, P.taslimL]],
-        { outfit: 'salahIhram', hold: true, clear: 1, durR: 33, seqR: [[.3, P.takbir, .9], [1.9, P.qabd], [6, P.ruku], [10, P.itidal], [13.6, P.sujud], [17.6, P.jalsa], [20.6, P.sujud], [24, P.tashahhud], [28.6, P.taslimR], [30.4, P.taslimL], [32.2, P.tashahhud]], note: '<b>إن تعذّر الصلاة خلف المقام بسبب الزحام</b> فلا حرج؛ يصليهما في أي مكان من المسجد الحرام، ولا يزاحم الطائفين ولا يؤذي أحداً. العلامة الذهبية: خلف المقام إن تيسّر، والخضراء: مثال لمكان آخر في المسجد.',
+        { vd: 'يصلي ركعتين خلف مقام إبراهيم يقرأ فيهما بعد الفاتحة الكافرون في الأولى والإخلاص في الثانية.', outfit: 'salahIhram', hold: true, clear: 1, durR: 33, seqR: [[.3, P.takbir, .9], [1.9, P.qabd], [6, P.ruku], [10, P.itidal], [13.6, P.sujud], [17.6, P.jalsa], [20.6, P.sujud], [24, P.tashahhud], [28.6, P.taslimR], [30.4, P.taslimL], [32.2, P.tashahhud]], note: 'لا يزاحم الطائفين من أجل الصلاة خلف المقام. العلامة الذهبية: خلف المقام إن تيسّر، والخضراء: مثال لمكان آخر في المسجد.',
           onRun: () => { const m = H().maqam, d = m.clone().normalize(); marker(m.clone().add(d.clone().multiplyScalar(4)), 'خلف المقام إن تيسّر', 0xffd24a); const alt = d.clone().multiplyScalar(58).add(V3(-d.z, 0, d.x).multiplyScalar(14)); marker(alt, 'أو أي مكان في المسجد الحرام'); setTimeout(() => toast('إن لم يتيسّر خلف المقام لشدة الزحام: <b>صلِّ الركعتين في أي مكان من المسجد الحرام</b>', 5200), 1500 / speed); } }),
       zamzamStep(),
       poseStep('الرقيّ على الصفا', 'يرقى الصفا مستقبلاً القبلة رافعاً يديه، فيوحّد الله ويكبّره ويدعو ثلاثاً.', 'haram', () => ({ pos: V3(H().MX, masaY(H())(H().SAFA), H().SAFA), rot: facing(V3(H().MX, 0, H().SAFA), V3(0, 0, 0)) }), P.dua, () => [V3(H().MX - 5, 4.2, H().SAFA - 11), V3(H().MX, 2.6, H().SAFA + 1)], 'أَبْدَأُ بِمَا بَدَأَ اللَّهُ بِهِ — لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ…', 9),
@@ -1682,7 +1686,7 @@ export async function mount(view, ctx) {
     n.querySelector('[data-v]').classList.toggle('on', !!$('#vOn')?.checked); const wt = n.querySelector('[data-wt]'); wt.hidden = store.get('simScene') !== 'wudu'; wt.classList.toggle('on', store.get('simSound', true)); n.querySelector('[data-pl]').innerHTML = playing ? ICON.pause : ICON.play;
   }
   // ---------- الشرح الصوتي ----------
-  const sayText = (s) => `${s.t}. ${s.d}${s.say && !SILENT.test(s.t) ? (/:$/.test(s.d) ? ' ' : WHOIS === 'f' ? ' وتقول: ' : ' ويقول: ') + s.say.replace(/×[٠-٩0-9]+/g, '').replace(/\s*—?\s*الْحَمْدُ لِلَّهِ رَبِّ.*$/, '') : ''}`;
+  const sayText = (s) => `${s.t}. ${s.vd || s.d}${s.say && !SILENT.test(s.t) ? (/:$/.test(s.d) ? ' ' : WHOIS === 'f' ? ' وتقول: ' : ' ويقول: ') + s.say.replace(/×[٠-٩0-9]+/g, '').replace(/\s*—?\s*الْحَمْدُ لِلَّهِ رَبِّ.*$/, '') : ''}`;
   function narrate(s) {
     N.stop(); PL.stop();
     if (!$('#vOn')?.checked) return;
