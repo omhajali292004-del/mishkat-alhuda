@@ -1,16 +1,10 @@
-<!DOCTYPE html><meta charset=utf-8><meta name=robots content=noindex><pre id=o style="white-space:pre-wrap">v5</pre><b id=c></b><script type=module>
-const o=document.getElementById('o'),c0=document.getElementById('c'),P=s=>o.textContent+=' '+s;
-const BR=[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320],SR=[44100,48000,32000];
-const fr=(b,i)=>{if(b[i]!==255||(b[i+1]&0xFE)!==0xFA)return null;const br=BR[b[i+2]>>4],sr=SR[(b[i+2]>>2)&3];return br&&sr?{br,sr}:null};
-const R=async(u,a,z)=>{for(let k=0;;k++)try{const r=await fetch(u,{headers:{Range:`bytes=${a}-${z}`}});if(r.status!==206)throw r.status;return[new Uint8Array(await r.arrayBuffer()),+r.headers.get('content-range').split('/')[1]]}catch(e){if(k>2)throw e;await new Promise(z=>setTimeout(z,800))}};
-const X=new OfflineAudioContext(1,1,8000);const rms=(d,a,n)=>{let s=0;for(let i=a;i<a+n;i++)s+=d[i]*d[i];return Math.sqrt(s/n)};
-const quiet=(d,mid)=>{const n=800,L=[];for(let i=0;i+n<=d.length;i+=200)L.push(rms(d,i,n));const s=[...L].sort((a,b)=>a-b),loud=s[Math.floor(s.length*.7)];let m=1e9;for(let i=Math.max(0,mid-4000);i+n<=Math.min(d.length,mid+4000);i+=200)m=Math.min(m,rms(d,i,n));return m<loud*.22};
-const out=[];let n=0,st=0;
-async function one(tag,base,read,s){const u=base+String(s).padStart(3,'0')+'.mp3';try{
-const t0=await(await fetch(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${s}&read=${read}`,{cache:'no-store'})).json(),t1=await(await fetch(`https://mp3quran.net/api/v3/ayat_timing?surah=${s}&read=${read}`)).json();const stale=JSON.stringify(t0)!==JSON.stringify(t1);if(stale)st++;
-const[h,T]=await R(u,0,9);const d=h[0]===73?10+((h[6]&127)<<21|(h[7]&127)<<14|(h[8]&127)<<7|(h[9]&127)):0;const[f]=await R(u,d,d+2000);const xing=/Xing|Info|VBRI/.exec(String.fromCharCode(...f.slice(0,200)))?.[0]||'';let i=0;while(i<1500&&!fr(f,i))i++;const F=fr(f,i),L=t0.at(-1).end_time/1000,dur=(T-d)/(F.br*125);const B=t0.filter(x=>x.ayah>1).map(x=>x.start_time/1000),pick=B.length<=14?B:B.filter((_,k)=>k%Math.ceil(B.length/14)===0);let ok=0,bad=[];
-if(![26,83,99].includes(s)||tag==='H')for(const b of pick){const a=d+Math.floor((b-3)*F.br*125);const[c]=await R(u,Math.max(d,a),Math.min(T-1,a+F.br*125*6));const x=(await X.decodeAudioData(c.buffer)).getChannelData(0);quiet(x,Math.min(b,3)*8000)?ok++:bad.push(b|0)}
-else{const r=await(await fetch(u)).arrayBuffer();const x=(await X.decodeAudioData(r)).getChannelData(0);pick.forEach(b=>{const m=Math.floor(b*8000),a=Math.max(0,m-24000);quiet(x.subarray(a,m+24000),m-a)?ok++:bad.push(b|0)});P(`${tag}${s} realdur ${x.length/8000}`)}
-if(stale||ok<pick.length*.75||Math.abs(dur-L)>15)out.push(`${tag}${s}{${stale?'STALE ':''}ok${ok}/${pick.length} dur${dur|0} last${L|0} ${xing} ${bad.length<8?bad:''}}`)}catch(e){out.push(`${tag}${s} ERR ${e}`)}c0.textContent=++n}
-const J=[];for(let s=1;s<=114;s++){J.push(['Q','https://cdn.mp3quran.net/audio/abdullah-qarafi/r1/',10914,s]);if(![33,37,40,46].includes(s))J.push(['H','https://cdn.mp3quran.net/audio/ahmad-hudhaifi/r1/',205,s])}
-await Promise.all([...Array(8)].map(async()=>{while(J.length)await one(...J.shift())}));P(n+' stale '+st+' LIST '+out.join(' ')+' DONE')</script>
+<!DOCTYPE html><meta charset=utf-8><meta name=robots content=noindex><pre id=o style="white-space:pre-wrap">v6</pre><script type=module>
+const o=document.getElementById('o'),P=s=>o.textContent+='\n'+s;
+const X=new OfflineAudioContext(1,1,8000);
+for(const[tag,base,read,L]of[['Q','abdullah-qarafi',10914,[18,71,78,85,113,55,2+110]],['H','ahmad-hudhaifi',205,[26,49,50,65,75,76,111,73,84,17,1]]])for(const s of L)try{const u=`https://cdn.mp3quran.net/audio/${base}/r1/${String(s).padStart(3,'0')}.mp3`;
+const t=(await(await fetch(`https://www.mp3quran.net/api/v3/ayat_timing?surah=${s}&read=${read}`,{cache:'no-store'})).json());const r=await(await fetch(u)).arrayBuffer();const sz=r.byteLength;const hd=new Uint8Array(r.slice(0,10)),id=hd[0]===73?10+((hd[6]&127)<<21|(hd[7]&127)<<14|(hd[8]&127)<<7|(hd[9]&127)):0;const fb=new Uint8Array(r.slice(id,id+4));
+const a=new Audio(u);a.preload='metadata';await new Promise(z=>{a.onloadedmetadata=a.onerror=z;setTimeout(z,9000)});
+const x=(await X.decodeAudioData(r)).getChannelData(0);const e=[];for(let i=0;i+400<=x.length;i+=400){let q=0;for(let j=0;j<400;j++)q+=x[i+j]*x[i+j];e.push(Math.sqrt(q/400))}   // 50ms
+const B=t.filter(y=>y.ayah>1).map(y=>y.start_time/50);const sc=f=>{let S=0;for(const b of B){const i=Math.round(b+f);let m=9;for(let k=-3;k<=3;k++)m=Math.min(m,e[i+k]??9);const w=e.slice(Math.max(0,i-60),i+60).sort((p,q)=>p-q);S+=m/(w[Math.floor(w.length*.6)]||1)}return S/B.length};
+let best=[9,0];for(let f=-300;f<=300;f+=4){const v=sc(f);if(v<best[0])best=[v,f*50]}
+P(`${tag}${s} real ${(x.length/8000).toFixed(1)} el ${a.duration?.toFixed(1)} last ${t.at(-1).end_time/1000} avgkbps ${(sz-id)*8/(x.length/8)|0} hdr ${[...fb].map(v=>v.toString(16))} score0 ${sc(0).toFixed(2)} best ${best[0].toFixed(2)}@${best[1]}ms`)}catch(e){P(tag+s+' ERR '+e)}P('DONE')</script>
