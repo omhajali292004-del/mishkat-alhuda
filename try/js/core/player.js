@@ -83,6 +83,8 @@ async function surahUrl(r, s) {
 }
 
 // ---------- التشغيل ----------
+/** سورة لم تُنشر بصوت هذا القارئ: ننبّه ولا نشغّل غيره بدلاً عنه */
+function missing(r, s) { if (!r.miss?.includes(s)) return false; stop(); toast(`سورة ${SURAHS[s - 1]} غير متوفرة بصوت الشيخ ${r.name}. اختر قارئاً آخر لها.`); return true; }
 /**
  * تشغيل مدى من الآيات
  * @param {number} s السورة  @param {number} a1 من آية  @param {number} a2 إلى آية
@@ -92,6 +94,7 @@ export async function playRange(s, a1, a2, { ayahRepeat = 1, rangeRepeat = 1, to
   opts.override = reciter; opts.flow = flow && s;
   meta = meta || await Q.meta();
   const r = getReciter();
+  if (missing(r, s)) { if (flow && s < 114) return playRange(s + 1, 1, 0, { toEndOfSurah: true, flow: true }); return; }
   const max = meta.surahs[s - 1].ayahs;
   a2 = toEndOfSurah ? max : Math.min(a2 || a1, max);
   const my = ++gen;
@@ -100,7 +103,7 @@ export async function playRange(s, a1, a2, { ayahRepeat = 1, rangeRepeat = 1, to
     try { tm = await timingFor(r, s); }
     catch {
       // لا نشغّل السورة من أولها بصمت؛ فهذا ما كان يُظهر القارئ وكأنه يبدأ من موضع خاطئ
-      if (my === gen) toast('تعذّر جلب توقيت آيات القرافي (تحقق من الاتصال). اضغط زر التشغيل مجدداً للمحاولة.');
+      if (my === gen) toast('تعذّر جلب توقيت آيات هذا القارئ (تحقق من الاتصال). اضغط زر التشغيل مجدداً للمحاولة.');
       return;
     }
     if (my !== gen) return; // طلب أحدث ألغى هذا الطلب
@@ -126,6 +129,7 @@ export async function playSurah(s) {
   opts.override = null;
   meta = meta || await Q.meta();
   const r = getReciter();
+  if (missing(r, s)) return;
   opts.mode = 'surah';
   clearSeekWait();
   try {

@@ -66,12 +66,12 @@ function useHDR(scene, file, k = .5) {
 // يدير اللوحة بحيث يقرأها من يقف عند viewer (وجه القراءة نحو ‎-Z المحلي)
 function faceTo(o, vx, vz) { o.rotation.y = Math.atan2(-(vx - o.position.x), -(vz - o.position.z)); return o; }
 
-// آيات تُتلى في شرح بعض الخطوات — بصوت الشيخ محمد صديق المنشاوي حصراً
-const STEP_AYAH = [[/قراءة الفاتحة/, [1, 1, 7]], [/القيام للركعة الثانية/, [112, 1, 4]], [/ركعتا الطواف/, [2, 125, 125]], [/الرقيّ على الصفا|السعي بين/, [2, 158, 158]], [/النفرة إلى مزدلفة/, [2, 199, 199]], [/المبيت بمزدلفة/, [2, 198, 198]], [/طواف الإفاضة/, [22, 29, 29]]];
+// خطوات نصّ ما يُقال فيها يُعرض مكتوباً ولا يدخل في الشرح الصوتي
+const SILENT = /قراءة الفاتحة|القيام للركعة الثانية|ركعتا الطواف|الرقيّ على الصفا|السعي بين|النفرة إلى مزدلفة|المبيت بمزدلفة|طواف الإفاضة/;
 const RUKN = 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ';
 // الحديث يُعرض وحده منسوباً إلى قائله ﷺ بتخريجه، ولا يُدمج في كلامنا
 const hadithOf = (s) => s.hadith ? `<div class="sim-hd"><b>قال النبي صلى الله عليه وسلم:</b><p>«${s.hadith[0]}»</p><small>${s.hadith[1]}</small></div>` : '';
-const ayahOf = (title) => STEP_AYAH.find(([re]) => re.test(title))?.[1] || null;
+const mamum = (s) => s.mm ? `<div class="sim-mm"><b>${WHOIS === 'f' ? 'المأمومة' : 'المأموم'}:</b> ${s.mm}</div>` : '';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ease = (k) => k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
@@ -1237,6 +1237,7 @@ export async function mount(view, ctx) {
   <div class="sim-prayers" id="simPrayer" role="tablist" aria-label="اختر الصلاة" hidden>${Object.entries(PRAYERS).map(([k, v]) => `<button role="tab" data-p="${k}"><b>${v.n}</b><small>${v.r === 2 ? 'ركعتان' : `${arNum(v.r)} ركعات`}</small></button>`).join('')}</div>
   <div class="sim-opts" id="simOpts" hidden>
     <div class="seg" role="group" aria-label="من يؤدّي؟" data-o="who"><button data-k="m">رجل</button><button data-k="f">امرأة</button></div>
+    <div class="seg" role="group" aria-label="كيف تصلّي؟" data-o="cong"><button data-k="solo">منفرد</button><button data-k="cong">جماعة</button></div>
     <div class="seg" role="group" aria-label="على القدمين" data-o="feet"><button data-k="bare">بلا خفّ</button><button data-k="khuff">خفّان</button><button data-k="sock">جوارب</button></div>
   </div>
   <div class="sim" id="sim">
@@ -1661,7 +1662,7 @@ export async function mount(view, ctx) {
     s._setStage?.();
     let extra = ''; $('#snX').innerHTML = '';
     const setExtra = (h) => { if (h === extra) return; extra = h; paint(); $('#snX').innerHTML = h || ''; };
-    const paint = () => { cap.innerHTML = `<div class="sim-count">الخطوة ${arNum(si + 1)} من ${arNum(steps.length)}${s.badge ? ` · ${s.badge}` : ''}</div><b>${esc(s.t)}</b> ${extra}<div>${esc(s.d)}</div>${s.note ? `<div class="sim-note">${s.note}</div>` : ''}${s.say ? `<div class="say">${esc(s.say)}</div>` : ''}${hadithOf(s)}${s.html || ''}${ayahOf(s.t) ? `<button class="btn sm sim-ayah ico" data-ayah>${ICON.play}<span>تلاوة الآية — الشيخ محمد صديق المنشاوي</span></button>` : ''}<div class="sim-done" id="simDone" hidden>اكتملت حركة هذه الخطوة — ${si < steps.length - 1 ? 'اضغط «التالي» للمتابعة' : 'هذه آخر خطوة'}</div>`; };
+    const paint = () => { cap.innerHTML = `<div class="sim-count">الخطوة ${arNum(si + 1)} من ${arNum(steps.length)}${s.badge ? ` · ${s.badge}` : ''}</div><b>${esc(s.t)}</b> ${extra}<div>${esc(s.d)}</div>${s.note ? `<div class="sim-note">${s.note}</div>` : ''}${s.say ? `<div class="say">${esc(s.say)}</div>` : ''}${mamum(s)}${hadithOf(s)}${s.html || ''}<div class="sim-done" id="simDone" hidden>اكتملت حركة هذه الخطوة — ${si < steps.length - 1 ? 'اضغط «التالي» للمتابعة' : 'هذه آخر خطوة'}</div>`; };
     paint();
     eng.follow = null; eng.hold = !!s.hold;
     current = s;
@@ -1676,17 +1677,16 @@ export async function mount(view, ctx) {
   function paintNav() {
     const n = $('#simNav'), s = current; n.hidden = !!xp || !s || !['guided', 'orbit'].includes(eng.mode); if (!s) return;
     $('#snI').textContent = `${arNum(si + 1)} / ${arNum(steps.length)}${s.badge ? ` · ${PRAYERS[prayer].n} · ${s.badge}` : ''}`; $('#snT').textContent = s.t; $('#snB').style.width = `${(si + 1) / steps.length * 100}%`;
-    $('#snD').innerHTML = `<p>${esc(s.d)}</p>${s.say ? `<p class="sn-s">${esc(s.say)}</p>` : ''}${hadithOf(s)}${s.note ? `<p class="sn-n">${s.note}</p>` : ''}`; $('#snD').scrollTop = 0;
+    $('#snD').innerHTML = `<p>${esc(s.d)}</p>${s.say ? `<p class="sn-s">${esc(s.say)}</p>` : ''}${mamum(s)}${hadithOf(s)}${s.note ? `<p class="sn-n">${s.note}</p>` : ''}`; $('#snD').scrollTop = 0;
     n.querySelector('.sn-p').disabled = si === 0; n.querySelector('.sn-n').disabled = si === steps.length - 1;
     n.querySelector('[data-v]').classList.toggle('on', !!$('#vOn')?.checked); const wt = n.querySelector('[data-wt]'); wt.hidden = store.get('simScene') !== 'wudu'; wt.classList.toggle('on', store.get('simSound', true)); n.querySelector('[data-pl]').innerHTML = playing ? ICON.pause : ICON.play;
   }
-  // ---------- الشرح الصوتي + تلاوة الآية بصوت المنشاوي ----------
-  const sayText = (s) => `${s.t}. ${s.d}${s.say && !ayahOf(s.t) ? (/:$/.test(s.d) ? ' ' : WHOIS === 'f' ? ' وتقول: ' : ' ويقول: ') + s.say.replace(/×[٠-٩0-9]+/g, '').replace(/\s*—?\s*الْحَمْدُ لِلَّهِ رَبِّ.*$/, '') : ''}`;
+  // ---------- الشرح الصوتي ----------
+  const sayText = (s) => `${s.t}. ${s.d}${s.say && !SILENT.test(s.t) ? (/:$/.test(s.d) ? ' ' : WHOIS === 'f' ? ' وتقول: ' : ' ويقول: ') + s.say.replace(/×[٠-٩0-9]+/g, '').replace(/\s*—?\s*الْحَمْدُ لِلَّهِ رَبِّ.*$/, '') : ''}`;
   function narrate(s) {
     N.stop(); PL.stop();
-    const ay = ayahOf(s.t);
     if (!$('#vOn')?.checked) return;
-    const ok = N.speak(sayText(s), { onend: () => { if (ay && current === s) PL.playRange(ay[0], ay[1], ay[2], { reciter: 'minshawi' }); } });
+    const ok = N.speak(sayText(s));
     if (!ok) { $('#vNote').textContent = 'تعذّر تشغيل الصوت لهذه الخطوة. الشرح مكتوب أعلاه.'; }
   }
   function fillVoices() {
@@ -1695,7 +1695,6 @@ export async function mount(view, ctx) {
     sel.innerHTML = `<option value="">صوت الموقع (الأوضح)</option>${vs.map(v => `<option value="${esc(v.voiceURI)}" ${dev && chosen?.voiceURI === v.voiceURI ? 'selected' : ''}>صوت الجهاز: ${esc(v.name)}</option>`).join('')}`;
   }
   cap.addEventListener('click', (e) => { const ad = e.target.closest('[data-adab]'); if (ad) { const l = cap.querySelector('.sim-adab'); if (l) { l.hidden = !l.hidden; store.set('simAdab', !l.hidden); ad.classList.toggle('on', !l.hidden); } return; } });
-  cap.addEventListener('click', (e) => { if (!e.target.closest('[data-ayah]') || !current) return; const ay = ayahOf(current.t); if (ay) { N.stop(); PL.playRange(ay[0], ay[1], ay[2], { reciter: 'minshawi' }); } });
   N.onVoices(fillVoices);
   $('#vSel')?.addEventListener('change', (e) => { store.set('narratorSrc', e.target.value ? 'device' : 'site'); if (e.target.value) store.set('narratorVoice', e.target.value); $('#vNote').textContent = ''; if ($('#vOn').checked && current) narrate(current); });
   $('#vOn')?.addEventListener('change', async (e) => {
@@ -1730,12 +1729,12 @@ export async function mount(view, ctx) {
   const DATA = { wudu: [], tayammum: [], janazah: [], salah: [],
     umrah: ['haram_layout', 'makkah_real'], hajj: ['haram_layout', 'makkah_real', 'mashaer_real'], explore: ['haram_layout', 'makkah_real'] };
   // من يؤدّي العبادة، وما على قدميه
-  const WHO = { wudu: 1, tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, FEM = { wudu: 1, tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, opt = { get who() { return FEM[store.get('simScene')] && store.get('simWho') === 'f' ? 'f' : 'm'; }, get feet() { const f = store.get('simFeet'); return f === 'khuff' || f === 'sock' ? f : 'bare'; } };
-  function paintOpts(name) { const el = $('#simOpts'), wb = $('#simWhoB'); el.hidden = !WHO[name]; wb.hidden = !FEM[name] || name === 'explore'; wb.lastElementChild.textContent = opt.who === 'f' ? 'امرأة' : 'رجل'; $$('.seg', el).forEach(g => { const o = g.dataset.o; g.hidden = o === 'feet' ? name !== 'wudu' : !FEM[name]; g.querySelectorAll('button').forEach(b => { const on = b.dataset.k === opt[o]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }); }
-  $('#simOpts').onclick = async (e) => { const b = e.target.closest('button'); if (!b) return; const o = b.parentNode.dataset.o; if (opt[o] === b.dataset.k) return; store.set(o === 'who' ? 'simWho' : 'simFeet', b.dataset.k); const n = store.get('simScene'), i = si; await load(n); if (n === 'explore') return; if (o === 'feet') { const m = steps.findIndex(x => x.id === 'mash' || x.id === 'footR'); if (m > 0) go(m); } else go(Math.min(i, steps.length - 1)); };
+  const WHO = { wudu: 1, tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, FEM = { wudu: 1, tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, opt = { get who() { return FEM[store.get('simScene')] && store.get('simWho') === 'f' ? 'f' : 'm'; }, get feet() { const f = store.get('simFeet'); return f === 'khuff' || f === 'sock' ? f : 'bare'; }, get cong() { return store.get('simCong') === 'solo' ? 'solo' : 'cong'; } };
+  function paintOpts(name) { const el = $('#simOpts'), wb = $('#simWhoB'); el.hidden = !WHO[name]; wb.hidden = !FEM[name] || name === 'explore'; wb.lastElementChild.textContent = opt.who === 'f' ? 'امرأة' : 'رجل'; $$('.seg', el).forEach(g => { const o = g.dataset.o; g.hidden = o === 'feet' ? name !== 'wudu' : o === 'cong' ? name !== 'salah' : !FEM[name]; g.querySelectorAll('button').forEach(b => { const on = b.dataset.k === opt[o]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }); }
+  $('#simOpts').onclick = async (e) => { const b = e.target.closest('button'); if (!b) return; const o = b.parentNode.dataset.o; if (opt[o] === b.dataset.k) return; store.set({ who: 'simWho', feet: 'simFeet', cong: 'simCong' }[o], b.dataset.k); const n = store.get('simScene'), i = si; await load(n); if (n === 'explore') return; if (o === 'feet') { const m = steps.findIndex(x => x.id === 'mash' || x.id === 'footR'); if (m > 0) go(m); } else go(Math.min(i, steps.length - 1)); };
   $('#simWhoB').onclick = () => $(`#simOpts [data-o=who] [data-k=${opt.who === 'f' ? 'm' : 'f'}]`).click();
   const kit = () => ({ eng, GL, Sister, buildMosque, skyDome, low: QLEVEL === 'low', toast, who: opt.who, feet: opt.feet, soundOn: () => store.get('simSound', true), ctl: { playing: () => playing, speed: () => speed } });
-  const NEW = { wudu: () => wuduScene(kit()), tayammum: () => tayammumScene(kit()), janazah: () => janazahScene(kit()), salah: () => salahScene({ ...kit(), prayer, cloth: GL.salah }) };
+  const NEW = { wudu: () => wuduScene(kit()), tayammum: () => tayammumScene(kit()), janazah: () => janazahScene(kit()), salah: () => salahScene({ ...kit(), prayer, cong: opt.cong === 'cong', cloth: GL.salah }) };
   let xp = null;   // وضع «استكشف مكة» النشط
   let simple = false, loadTok = 0;
   async function ensureModels(name) {

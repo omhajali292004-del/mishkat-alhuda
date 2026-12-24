@@ -29,7 +29,10 @@ export const CONFIG = {
     // القرافي غير متاح آية آية في EveryAyah؛ نستعمل ملف السورة من MP3Quran مع توقيتات الآيات (read=10914)
     { id: 'qarafi',   name: 'عبد الله القرافي',        en: 'Abdullah Al-Qarafi',      ayah: null, match: ['القرافي'],
       timed: { server: 'https://cdn.mp3quran.net/audio/abdullah-qarafi/r1/', read: 10914 } },
-    { id: 'hudhaifi', name: 'علي بن عبد الرحمن الحذيفي', en: 'Ali Al-Hudhaifi',        ayah: 'Hudhaify_128kbps',          match: ['الحذيفي'] },
+    { id: 'hudhaifi', name: 'علي بن عبد الرحمن الحذيفي', en: 'Ali Al-Hudhaifi',        ayah: 'Hudhaify_128kbps',          match: ['علي بن عبدالرحمن الحذيفي'] },
+    // ملف السورة مع توقيتات الآيات (read=205)؛ وأربع سور لم تُنشر بصوته بعد
+    { id: 'hudhaifi_a', name: 'أحمد بن علي الحذيفي',  en: 'Ahmad Al-Hudhaifi',       ayah: null, match: ['أحمد الحذيفي'], miss: [33, 37, 40, 46],
+      timed: { server: 'https://cdn.mp3quran.net/audio/ahmad-hudhaifi/r1/', read: 205 } },
     // قرّاء إضافيون ذُكروا مع الخيارات في المتطلبات
     { id: 'husary',   name: 'محمود خليل الحصري',       en: 'Al-Husary',               ayah: 'Husary_128kbps',            match: ['الحصري'] },
     { id: 'husary_m', name: 'الحصري (المصحف المعلّم)',  en: 'Al-Husary (Muallim)',     ayah: 'Husary_Muallim_128kbps',    match: ['الحصري'], moshaf: /المعلم/ },
