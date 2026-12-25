@@ -7,6 +7,7 @@ import { $, $$, esc, arNum, store, normAr } from '../core/util.js';
 import { STAGES, REVIEW, SOURCE } from '../data/tajweedCourse.js';
 import { icon } from '../core/icons.js';
 import { artHTML, mountArt, airOf } from './makhraj-art.js';
+import { clipsOf, embed } from '../data/swaid.js';
 
 // المخارج السبعة عشر: [المعرّف، الاسم، الحروف، الوصف] (هيئاتها في makhraj-art.js)
 const MAKHARIJ = [
@@ -239,23 +240,22 @@ export async function mount(view, ctx) {
     $('#tsPlay')?.classList.toggle('on', on);
     $('#tsPlay') && ($('#tsPlay').innerHTML = on ? PAUSE : PLAY);
   }
-  function speak(c, mk) {
-    if (speaking) { try { speechSynthesis.cancel(); } catch {} setSpeaking(false); return; }
-    const text = syllable(c, mk);
-    setSpeaking(true);
-    const done = () => setSpeaking(false);
-    try {
-      const u = new SpeechSynthesisUtterance(text); u.lang = 'ar-SA'; u.rate = .6;
-      const v = speechSynthesis.getVoices().find(v => /^ar/i.test(v.lang)); if (v) u.voice = v;
-      u.onend = done; u.onerror = done; speechSynthesis.cancel(); speechSynthesis.speak(u);
-      setTimeout(() => { if (speaking && !speechSynthesis.speaking) done(); }, 2500);
-    } catch { setTimeout(done, 1400); }
+  // ---------- نطق الشيخ: مشغّل يوتيوب نفسه تحت اللوحة ----------
+  const onYT = (e) => { if (!/youtube(-nocookie)?\.com$/.test(new URL(e.origin || location.href).hostname)) return; let d; try { d = JSON.parse(e.data); } catch { return; } const v = d.event === 'onStateChange' ? d.info : d.info?.playerState; if (v === 1) setSpeaking(true); else if (v === 0 || v === 2) setSpeaking(false); };
+  function closeClip() { const b = $('#tsVid'); if (b) { b.hidden = true; b.innerHTML = ''; } removeEventListener('message', onYT); $$('.ts-talk button').forEach(x => x.classList.remove('on')); setSpeaking(false); }
+  function openClip(kind) {
+    const id = clipsOf(curLetter, curMk)[kind], box = $('#tsVid'); if (!id || !box) return; const same = !box.hidden && box.dataset.id === id; closeClip(); if (same) return;
+    if (!navigator.onLine) { box.hidden = false; box.dataset.id = ''; box.innerHTML = '<p class="ts-off">يحتاج نطق الشيخ إلى اتصال بالإنترنت.</p>'; return; }
+    box.hidden = false; box.dataset.id = id; box.innerHTML = `<iframe src="${embed(id)}" title="الشيخ أيمن سويد" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    addEventListener('message', onYT); const f = box.firstChild; f.onload = () => { const p = (o) => f.contentWindow?.postMessage(JSON.stringify(o), '*'); p({ event: 'listening', id: 1, channel: 'widget' }); p({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }); };
+    $(`.ts-talk [data-clip="${kind}"]`)?.classList.add('on'); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
   function selectLetter(c) {
-    curLetter = c; if (art) place(art.pose(curMk, c));
+    if (c !== curLetter) closeClip(); curLetter = c; if (art) place(art.pose(curMk, c));
     $$('[data-say]').forEach(b => b.classList.toggle('on', b.dataset.say === c));
     const m = MAKHARIJ.find(x => x[0] === curMk);
     $('#tsName').innerHTML = `<b class="ar">${esc(syllable(c, m[0]))}</b><span>${esc(LNAME[c] || '')}</span>`;
+    const k = clipsOf(c, curMk); $('#tsPlay').hidden = !k.say; $('.ts-talk').innerHTML = `${k.say ? `<button class="btn" data-clip="say">${PLAY}<span>نطق الحرف</span></button>` : ''}${k.talk ? `<button class="btn" data-clip="talk">${PLAY}<span>${k.lec ? 'محاضرة الشيخ في المخارج' : 'شرح الشيخ للحرف'}</span></button>` : ''}`;
   }
   // المخرج المضيء وتسميته وتيار الهواء بحسب هيئة الحرف
   function place(p) {
@@ -312,7 +312,7 @@ export async function mount(view, ctx) {
   function render() {
     const main = $('#tjMain'); main.onclick = null;
     $('#tjPathView').hidden = st.open; main.hidden = !st.open;
-    cancelAnimationFrame(partRAF); art?.destroy(); art = null; try { speechSynthesis.cancel(); } catch {} speaking = false;
+    cancelAnimationFrame(partRAF); art?.destroy(); art = null; closeClip(); speaking = false;
     if (!st.open) { renderPath(); return; }
     const L = ALL.find(l => l.id === st.lesson) || ALL[0];
     if (L.course) { renderCourse(L, main); addPager(L, main); topBar(L, main); return; }
@@ -321,8 +321,9 @@ export async function mount(view, ctx) {
         <div class="ts-card">${artHTML()}</div>
         <div class="ts-ctrl">
           <h3 id="tsTitle"></h3>
-          <div class="ts-keyrow"><div id="tsKeys" class="ts-keys"></div><span class="ts-badge">${WAVE}<span>نطق آلي تقريبي<br><small>والأصل التلقي من شيخ متقن</small></span></span></div>
+          <div class="ts-keyrow"><div id="tsKeys" class="ts-keys"></div><span class="ts-badge">${WAVE}<span>بصوت الشيخ أيمن سويد<br><small>والأصل التلقي من شيخ متقن</small></span></span></div>
           <div class="ts-player"><button id="tsPlay" class="ts-play" aria-label="تشغيل النطق">${PLAY}</button><div class="ts-bars">${Array.from({ length: 34 }, (_, i) => `<i style="--h:${(22 + Math.abs(Math.sin(i * 1.7) * 60 + Math.sin(i * .6) * 18)).toFixed(0)}%;--d:${(i % 7) * .07}s"></i>`).join('')}</div><div id="tsName" class="ts-name"></div></div>
+          <div class="ts-talk"></div><div id="tsVid" class="ts-vid" hidden></div>
           <div id="tsDesc" class="ts-desc"></div>
           <h4>المخارج السبعة عشر</h4>
           <div class="tj-mks">${MAKHARIJ.map(([id, n, l]) => `<button data-mk="${id}"><b>${esc(id === 'khay' ? 'الغنّة' : l.replace(' (المدّية)', ''))}</b><small>${esc(n)}</small></button>`).join('')}</div>
@@ -331,8 +332,9 @@ export async function mount(view, ctx) {
       main.onclick = (e) => {
         const b = e.target.closest('[data-mk]'); if (b) { showMakhraj(b.dataset.mk); $('.ts-card').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
         const c = e.target.closest('[data-ch]'); if (c) { showMakhraj(c.dataset.ch === 'ا' ? 'jawf' : MAKH_OF[c.dataset.ch], c.dataset.ch); $('.ts-card').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-        const k = e.target.closest('[data-say]'); if (k) { if (speaking) { try { speechSynthesis.cancel(); } catch {} setSpeaking(false); } selectLetter(k.dataset.say); speak(k.dataset.say, curMk); }
-        if (e.target.closest('#tsPlay')) speak(curLetter, curMk);
+        const k = e.target.closest('[data-say]'); if (k) { closeClip(); selectLetter(k.dataset.say); openClip(clipsOf(k.dataset.say, curMk).say ? 'say' : 'talk'); }
+        if (e.target.closest('#tsPlay')) openClip('say');
+        const cl = e.target.closest('[data-clip]'); if (cl) openClip(cl.dataset.clip);
       };
       art = mountArt($('.mk-art')); showMakhraj(st.mk);
     } else if (L.sifat) {
@@ -362,5 +364,5 @@ export async function mount(view, ctx) {
     const b = e.target.closest('[data-l]'); if (b) { st.lesson = b.dataset.l; st.open = true; save(); render(); scrollTo({ top: 0 }); }
   });
   refreshNav(); render();
-  return () => { art?.destroy(); cancelAnimationFrame(partRAF); try { speechSynthesis.cancel(); } catch {} };
+  return () => { art?.destroy(); cancelAnimationFrame(partRAF); closeClip(); };
 }

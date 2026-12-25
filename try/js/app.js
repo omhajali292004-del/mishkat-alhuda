@@ -41,6 +41,8 @@ export const ROUTES = [
 // محاكاة تُفتح من القائمة مباشرة
 const SIMS = { salah: [['sim3d-wudu', 'drop', 'محاكاة الوضوء', 'wudu'], ['sim3d-tayammum', 'sand', 'محاكاة التيمم', 'tayammum'], ['sim3d-salah', 'sim3d', 'محاكاة الصلاة', 'salah'], ['sim3d-janazah', 'moon', 'صلاة الجنازة', 'janazah'], ['sim3d-umrah', 'sim3d', 'محاكاة العمرة', 'tawaf'], ['sim3d-hajj', 'sim3d', 'محاكاة الحج', 'simhajj']] };
 // صورة كل قسم في قائمة الجوال، وعرضها من ستة أعمدة (نصف الصف ٣، ثلثه ٢، كله ٦)
+// بطاقة «استكشف مكة» تفتحها هي، لا آخر محاكاة فُتحت
+const HREF = { sim3d: 'sim3d-explore' };
 const PIC = { mushaf: 'mushaf', khatma: 'khatma', test: 'mic', mutun: 'mutun', tajweed: 'tajweed', salah: 'mihrab', hajj: 'manasik', sim3d: 'haram', rafiq: 'masaa' };
 const WIDE = { mushaf: 3, khatma: 3, salah: 3, 'sim3d-wudu': 3, 'sim3d-umrah': 3, 'sim3d-hajj': 3, hajj: 3, sim3d: 3, search: 2, zakat: 2, mirath: 2, atlas: 3, ayyam: 3, kids: 6 };
 const GROUPS = {
@@ -124,7 +126,7 @@ function renderNav() {
     if (r.group !== last && g[r.group]) { if (r.group === 1 || r.group === 4) html += `<div class="nv-pr">${card(pick(1, r.group + 6)[0], { cls: 'nv' })}</div>`; html += `<div class="group">${esc(g[r.group])}</div>`; }
     last = r.group;
     const im = (k) => `<img class="nv-im" src="${img(k, '-s')}" alt="" loading="lazy" decoding="async">`;
-    html += `<a href="#${r.id}" data-route="${r.id}" class="nw${WIDE[r.id] || 2}" style="--c:${r.c || 'var(--primary)'}">${r.id === 'home' ? '' : im(PIC[r.id] || r.id)}<span class="ic">${icon(r.ic)}</span><span>${esc(arT(r.id))}</span></a>`;
+    html += `<a href="#${HREF[r.id] || r.id}" data-route="${r.id}" class="nw${WIDE[r.id] || 2}" style="--c:${r.c || 'var(--primary)'}">${r.id === 'home' ? '' : im(PIC[r.id] || r.id)}<span class="ic">${icon(r.ic)}</span><span>${esc(arT(r.id))}</span></a>`;
     for (const [href, ic, n, p] of SIMS[r.id] || []) html += `<a href="#${href}" data-route="sim3d" data-sub class="nw${WIDE[href] || 2}">${im(p)}<span class="ic">${icon(ic)}</span><span>${n}</span></a>`;
   }
   $('#sidenav').innerHTML = html;
@@ -231,11 +233,14 @@ export const ctx = { settings, saveSettings, t, lang, langInfo, navigate: (h) =>
 const REMIND = { times: 'نبّهني وقت الصلاة', azkar: 'ذكّرني بالأذكار', khatma: 'ذكّرني بوردي' };
 const openAlerts = () => { store.set('alSeen', 1); if (!$('#settings').classList.contains('open')) toggleSettings(); $('#settings').scrollTop = 0; };
 
+let routeN = 0;
 async function route() {
+  const my = ++routeN;
   const { id, arg } = currentRoute(); stopTour();
   if (typeof cleanup === 'function') { try { cleanup(); } catch {} }
   cleanup = null;
-  const view = $('#view');
+  // كل فتح له صفحته، فما تأخر تحميله من قسم سابق لا يظهر فوق القسم الجديد
+  const old = $('#view'), view = old.cloneNode(false); old.replaceWith(view); $$('.modal-wrap').forEach(m => m.remove());
   closeNav(); closeSettings();
   markNav();
   document.body.dataset.route = id; $('#repFoot').hidden = id === 'home' || id === 'mushaf' || id === 'sim3d';
@@ -244,10 +249,13 @@ async function route() {
   try {
     if (id === 'home') cleanup = await renderHome(view);
     else {
-      const mod = await import(`./modules/${id}.js`);
-      cleanup = await mod.mount(view, { ...ctx, arg });
+      const mod = await import(`./modules/${id}.js`); if (my !== routeN) return;
+      const done = await mod.mount(view, { ...ctx, arg });
+      if (my !== routeN) { try { done?.(); } catch { /* أُغلق */ } return; }
+      cleanup = done;
     }
   } catch (e) {
+    if (my !== routeN) return;
     console.error(e);
     const off = !navigator.onLine;
     view.innerHTML = `<div class="empty fail"><span class="pk-i off">${icon(off ? 'globe' : 'info')}</span><h2>${off ? 'تحتاج هذه الصفحة إلى نت' : 'لم تُفتح الصفحة'}</h2><p>${off ? 'افتحها مرة واحدة وأنت متصل، ثم تعمل بعدها بدون نت.' : 'قد يكون الاتصال ضعيفاً. جرّب مرة أخرى، وإن تكرّر فبلّغنا.'}</p><button class="btn primary" id="again">أعد المحاولة</button></div>`;
@@ -363,6 +371,8 @@ $('#settingsBtn').onclick = toggleSettings;
 $('#focusBtn').onclick = () => toggleFocus();
 $('#repBtn').onclick = () => report();
 window.addEventListener('hashchange', route);
+// الضغط على القسم المفتوح نفسه يعيد فتحه من أوله، ولو تنقّل داخله إلى غيره
+document.addEventListener('click', (e) => { const a = e.target.closest?.('#sidenav a[href^="#"], #bottomNav a[href^="#"]'); if (a && !e.defaultPrevented && a.getAttribute('href') === (location.hash || '#home')) { e.preventDefault(); route(); } });
 if (native()) import('./core/native.js').then(m => m.init({ closeNav, closeSettings }).then(route).then(m.ready)).catch((e) => { console.error(e); route(); });
 else route();
 if ('serviceWorker' in navigator && location.protocol !== 'file:' && !native()) {

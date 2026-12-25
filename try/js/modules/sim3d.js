@@ -1232,7 +1232,7 @@ function buildJamaratGLB(scene) {
 // ---------------------------------------------------------------------
 const SCENES = ['wudu', 'tayammum', 'salah', 'janazah', 'umrah', 'hajj', 'explore'];
 export async function mount(view, ctx) {
-  const scene0 = SCENES.includes(ctx.arg) ? ctx.arg : store.get('simScene', 'salah');
+  let dead = false; const scene0 = SCENES.includes(ctx.arg) ? ctx.arg : 'explore';
   view.innerHTML = `
   <div class="page-head"><h1>${esc(t('sim3d'))}</h1><p>اختر العبادة، وتابع خطواتها واحدة واحدة.</p></div>
   <div class="tabs sim-tabs" id="simTabs"><button data-s="wudu" class="new">الوضوء</button><button data-s="tayammum" class="new">التيمم</button><button data-s="salah">الصلاة</button><button data-s="janazah" class="new">الجنازة</button><button data-s="umrah">العمرة</button><button data-s="hajj">الحج</button><button data-s="explore" class="xk">${ICON.kaaba}<span>استكشف مكة</span></button></div>
@@ -1527,7 +1527,7 @@ export async function mount(view, ctx) {
         [[0, P.stand], [1.6, P.ishara, 1.2], [5, P.stand, 1.1]],
         { outfit: 'idtiba', athar: ['عن ابن عباس رضي الله عنهما:', 'أن النبي صلى الله عليه وسلم اضطبع فاستلم وكبّر، ثم رمل ثلاثة أطواف', 'أبو داود (١٨٨٩)، وصححه الألباني'],
           note: '<b>الاضطباع يبدأ من هنا</b>، قبل استلام الحجر أو الإشارة إليه، وهو سنة للرجل: يجعل وسط ردائه تحت إبطه الأيمن، وطرفيه على كتفه الأيسر، فينكشف كتفه الأيمن. ويبقى كذلك في الأشواط السبعة كلها.<br>الإشارة تكون <b>باليد اليمنى مرة واحدة</b> مع التكبير، <b>ولا يقبّل يده</b> بعد الإشارة. وتتكرر عند محاذاته في بداية كل شوط.', onRun: () => { const c0 = current; if (!me.fem) toast('<b>الاضطباع:</b> يكشف كتفه الأيمن قبل أن يبدأ الطواف', 3000); setTimeout(() => { if (current === c0) toast(me.fem ? '<b>الإشارة:</b> ترفع يمناها نحو الحجر الأسود وتقول: «بسم الله، والله أكبر»' : '<b>الإشارة:</b> يرفع يمناه نحو الحجر الأسود ويقول: «بسم الله، والله أكبر»', 4200); }, (me.fem ? 1100 : 3100) / speed); marker(H().stone.clone().add(H().stone.clone().setY(0).normalize().multiplyScalar(2.2)), null, 0xffd24a); } }),
-      tawaf('الطواف سبعة أشواط', 'يجعل الكعبة عن يساره، ويطوف سبعة أشواط، يرمل في الثلاثة الأولى، ويستلم الركن اليماني إن تيسّر، ويقول بين الركنين:', { say: RUKN, tip: '<b>الاضطباع:</b> يبقى كتفه الأيمن مكشوفاً في الأشواط السبعة كلها، فإذا أتمّ السابع غطّى كتفيه قبل أن يصلي الركعتين.' }),
+      tawaf('الطواف سبعة أشواط', 'يجعل الكعبة عن يساره، ويطوف سبعة أشواط، يرمل في الثلاثة الأولى، ويستلم الركن اليماني إن تيسّر، ويقول بين الركنين:', { say: RUKN, tip: '<b>الاضطباع:</b> يبقى كتفه الأيمن مكشوفاً في الأشواط السبعة كلها، فإذا أتمّ السابع غطّى كتفيه قبل أن يصلي الركعتين.<br><b>الركن اليماني:</b> إن شقّ عليه استلامه أشار إليه. ولا يصحّ الطواف إلا بطهارة.' }),
       poseStep('ركعتا الطواف خلف المقام', 'إذا انتهى من الطواف غطّى كتفيه، ثم صلى ركعتين خلف مقام إبراهيم، يقرأ فيهما بعد الفاتحة الكافرون في الأولى والإخلاص في الثانية. فإن لم يتيسّر خلف المقام صلّاهما في أي مكان من الحرم.', 'haram', () => { const m = H().maqam, dir = m.clone().normalize(); const pos = m.clone().add(dir.multiplyScalar(4)); return { pos, rot: facing(pos, V3(0, 0, 0)) }; }, null, () => { const m = H().maqam, d = m.clone().setY(0).normalize(), p = m.clone().setY(0).add(d.clone().multiplyScalar(4)), sd = V3(-d.z, 0, d.x); return me.real ? [p.clone().add(sd.multiplyScalar(3.5)).add(d.clone().multiplyScalar(-1.7)).setY(1.35), p.clone().add(d.clone().multiplyScalar(-.38)).setY(.78)] : [p.clone().add(sd.multiplyScalar(2.6)).add(d.clone().multiplyScalar(-1.5)).setY(1.45), p.clone().setY(.72)]; }, 'قال الله تعالى: ﴿وَاتَّخِذُوا مِنْ مَقَامِ إِبْرَاهِيمَ مُصَلًّى﴾', 14,
         [[0, P.takbir], [1, P.qabd], [3.5, P.ruku], [5, P.itidal], [6, P.kneel, .6], [6.6, P.sujud], [8, P.jalsa], [9.2, P.sujud], [10.6, P.tashahhud], [13, P.taslimR], [14, P.taslimL]],
         { vd: 'يصلي ركعتين خلف مقام إبراهيم يقرأ فيهما بعد الفاتحة الكافرون في الأولى والإخلاص في الثانية.', outfit: 'salahIhram', hold: true, clear: 1, durR: 33, seqR: [[.3, P.takbir, .9], [1.9, P.qabd], [6, P.ruku], [10, P.itidal], [13.6, P.sujud], [17.6, P.jalsa], [20.6, P.sujud], [24, P.tashahhud], [28.6, P.taslimR], [30.4, P.taslimL], [32.2, P.tashahhud]], note: 'لا يزاحم الطائفين من أجل الصلاة خلف المقام. العلامة الذهبية: خلف المقام إن تيسّر، والخضراء: مثال لمكان آخر في المسجد.',
@@ -1618,7 +1618,7 @@ export async function mount(view, ctx) {
     steps = [
       mapTravel('نظرة عامة على المشاعر المقدسة', 'تبدأ رحلة الحج من مكة إلى منى ثم عرفات فمزدلفة ثم العودة إلى منى ومكة. المسافة من المسجد الحرام إلى عرفات نحو 20 كم.', 'haram', 'arafat', false, 'mina', 16),
       still('يوم التروية: الإحرام بالحج', 'في الثامن من ذي الحجة يحرم المتمتع بالحج من مكانه ضحى ويلبّي.', 'haram', () => [V3(30, 6, -30), V3(0, 4, 0)], 'لَبَّيْكَ اللَّهُمَّ حَجًّا', P.dua, { pos: V3(22, 0, -18), rot: Math.atan2(22, 18) }, 8),
-      mapTravel('التوجّه إلى منى', 'يتوجه الحجاج إلى منى فيصلون بها الظهر والعصر والمغرب والعشاء والفجر قصراً بلا جمع.', 'haram', 'mina', false, 'mina', 12, 'لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ'),
+      { ...mapTravel('التوجّه إلى منى', 'يتوجه الحجاج إلى منى فيصلون بها الظهر والعصر والمغرب والعشاء والفجر قصراً بلا جمع.', 'haram', 'mina', false, 'mina', 12, 'لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ'), note: 'القصر والجمع في المشاعر للمسافر سفر قصر. أما أهل مكة ونحوهم فيتمّون ولا يجمعون.' },
       still('المبيت بمنى', 'يبيت الحجاج ليلة التاسع في منى مع الإكثار من التلبية والذكر.', 'mina', () => [V3(30, 30, 80), V3(0, 3, 0)], 'لَبَّيْكَ لَا شَرِيكَ لَكَ لَبَّيْكَ', P.stand, { pos: V3(0, 0, 0), rot: 0 }, 9),
       mapTravel('يوم عرفة: المسير إلى عرفات', 'بعد طلوع شمس التاسع يسير الحجاج إلى عرفة؛ والوقوف بها ركن الحج الأعظم.', 'mina', 'arafat', false, 'arafat', 12, null, ['الْحَجُّ عَرَفَةُ', 'رواه الترمذي (٨٨٩) والنسائي وابن ماجه']),
       still('الوقوف بعرفة', 'يصلي الظهر والعصر جمعاً وقصراً، ثم يتفرغ للذكر والدعاء مستقبلاً القبلة رافعاً يديه حتى غروب الشمس.', 'arafat', () => [V3(-60, 40, 160), V3(30, 20, -40)], 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ', P.dua, { pos: V3(-10, 0, 40), rot: 0 }, 14),
@@ -1733,7 +1733,7 @@ export async function mount(view, ctx) {
   const DATA = { wudu: [], tayammum: [], janazah: [], salah: [],
     umrah: ['haram_layout', 'makkah_real'], hajj: ['haram_layout', 'makkah_real', 'mashaer_real'], explore: ['haram_layout', 'makkah_real'] };
   // من يؤدّي العبادة، وما على قدميه
-  const WHO = { wudu: 1, tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, FEM = { wudu: 1, tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, opt = { get who() { return FEM[store.get('simScene')] && store.get('simWho') === 'f' ? 'f' : 'm'; }, get feet() { const f = store.get('simFeet'); return f === 'khuff' || f === 'sock' ? f : 'bare'; }, get cong() { return store.get('simCong') === 'solo' ? 'solo' : 'cong'; } };
+  const WHO = { wudu: 1, tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, FEM = { tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, opt = { get who() { return FEM[store.get('simScene')] && store.get('simWho') === 'f' ? 'f' : 'm'; }, get feet() { const f = store.get('simFeet'); return f === 'khuff' || f === 'sock' ? f : 'bare'; }, get cong() { return store.get('simCong') === 'solo' ? 'solo' : 'cong'; } };
   function paintOpts(name) { const el = $('#simOpts'), wb = $('#simWhoB'); el.hidden = !WHO[name]; wb.hidden = !FEM[name] || name === 'explore'; wb.lastElementChild.textContent = opt.who === 'f' ? 'امرأة' : 'رجل'; $$('.seg', el).forEach(g => { const o = g.dataset.o; g.hidden = o === 'feet' ? name !== 'wudu' : o === 'cong' ? name !== 'salah' : !FEM[name]; g.querySelectorAll('button').forEach(b => { const on = b.dataset.k === opt[o]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }); }
   $('#simOpts').onclick = async (e) => { const b = e.target.closest('button'); if (!b) return; const o = b.parentNode.dataset.o; if (opt[o] === b.dataset.k) return; store.set({ who: 'simWho', feet: 'simFeet', cong: 'simCong' }[o], b.dataset.k); const n = store.get('simScene'), i = si; await load(n); if (n === 'explore') return; if (o === 'feet') { const m = steps.findIndex(x => x.id === 'mash' || x.id === 'footR'); if (m > 0) go(m); } else go(Math.min(i, steps.length - 1)); };
   $('#simWhoB').onclick = () => $(`#simOpts [data-o=who] [data-k=${opt.who === 'f' ? 'm' : 'f'}]`).click();
@@ -1748,7 +1748,7 @@ export async function mount(view, ctx) {
     const FN = (k) => (k === 'haram' && QLEVEL === 'high' ? 'haram_hd' : k === 'kaaba' ? 'kaaba_fab' : k) + '.glb';
     const files = [...new Set([...NEED(name, 'm'), ...(FEM[name] ? NEED(name, 'f') : [])])].map(k => `assets/models/${isBin(k) ? k : FN(k)}`).concat(DATA[name].map(k => `assets/data/${k}.json`), name === 'hajj' ? ['assets/env/quarry_01_1k.hdr', 'assets/env/moonless_golf_1k.hdr'] : name === 'wudu' ? ['assets/models/wudu_lm.jpg'] : PEOPLE[name] === HAJI ? ['assets/env/quarry_01_1k.hdr'] : []);
     const okd = await gate({ id: 'sim-' + name, title: { wudu: 'محاكاة الوضوء', tayammum: 'محاكاة التيمم', janazah: 'محاكاة صلاة الجنازة', salah: 'محاكاة الصلاة', umrah: 'محاكاة العمرة', hajj: 'محاكاة الحج', explore: 'استكشف مكة' }[name] || 'المحاكاة', paths: files });
-    if (!okd) { if (!location.hash.startsWith('#sim3d')) return false; $('#simLoad').hidden = false; $('#simLoadT').textContent = 'لم تُحمَّل ملفات المشهد'; $('#simLoadErr').hidden = false; $('#simLoadMsg').textContent = navigator.onLine ? 'اضغط لتحميلها متى شئت.' : 'اتصل بالنت لتحميلها مرة واحدة.'; $('#simRetry').textContent = 'حمّل الآن'; $('#simSimple').hidden = true; return new Promise(res => { $('#simRetry').onclick = () => { $('#simLoadErr').hidden = true; res(ensureModels(name)); }; }); }
+    if (dead) return false; if (!okd) { if (!location.hash.startsWith('#sim3d')) return false; $('#simLoad').hidden = false; $('#simLoadT').textContent = 'لم تُحمَّل ملفات المشهد'; $('#simLoadErr').hidden = false; $('#simLoadMsg').textContent = navigator.onLine ? 'اضغط لتحميلها متى شئت.' : 'اتصل بالنت لتحميلها مرة واحدة.'; $('#simRetry').textContent = 'حمّل الآن'; $('#simSimple').hidden = true; return new Promise(res => { $('#simRetry').onclick = () => { $('#simLoadErr').hidden = true; res(ensureModels(name)); }; }); }
     const ov = $('#simLoad'), bar = $('#simLoadBar'), txt = $('#simLoadTxt');
     ov.hidden = false; $('#simLoadErr').hidden = true; $('#simLoadT').textContent = 'جارٍ تحميل المجسمات ثلاثية الأبعاد…';
     try {
@@ -1785,9 +1785,11 @@ export async function mount(view, ctx) {
   async function load(name) {
     store.set('simScene', name);
     $$('#simTabs button').forEach(b => b.classList.toggle('on', b.dataset.s === name));
+    // العنوان يتبع المشهد، فتعمل القائمة وزر الرجوع على ما هو مفتوح فعلاً
+    if (location.hash.startsWith('#sim3d') && location.hash !== '#sim3d-' + name) history.replaceState(history.state, '', '#sim3d-' + name);
     const tok = ++loadTok; WHOIS = opt.who;
     await ensureModels(name);
-    if (tok !== loadTok || !eng.running) return;
+    if (dead || tok !== loadTok || !eng.running) return;
     current = null; stepUpd = null; N.stop(); PL.stop(); ruSeen = false; rules(false);
     const fromXp = !!xp; xp?.destroy(); xp = null;
     $('#simPanel').hidden = name === 'explore'; $('#simPrayer').hidden = name !== 'salah'; paintPrayer(); paintOpts(name); $('#simNav').hidden = true;
@@ -1857,8 +1859,8 @@ export async function mount(view, ctx) {
   const onVis = () => { if (document.hidden) eng.clock.stop(); else eng.clock.start(); };
   document.addEventListener('visibilitychange', onVis);
   // في الجوال يملأ المشهد الشاشة من أول فتحه، فتظهر أزراره كاملة
-  load(scene0).then(() => { if (scrollY < 40 && innerWidth < 961 && host.isConnected) host.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  load(scene0).then(() => { if (scrollY < 40 && matchMedia('(max-width: 960px), (pointer: coarse)').matches && host.isConnected) host.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   // واجهة للاختبار الآلي
   window.__sim = { eng, go: (i) => go(i), load, setMode, stop: () => { playing = false; }, get xp() { return xp; }, get said() { return steps.map(sayText); } };
-  return () => { document.body.classList.remove('sim-max-on'); unTry(); xp?.destroy(); N.stop(); PL.stop(); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); eng.fp.cleanup(); eng.dispose(); delete window.__sim; };
+  return () => { dead = true; loadTok++; document.body.classList.remove('sim-max-on'); unTry(); xp?.destroy(); N.stop(); PL.stop(); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); eng.fp.cleanup(); eng.dispose(); delete window.__sim; };
 }

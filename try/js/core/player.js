@@ -135,6 +135,7 @@ export async function playSurah(s) {
   meta = meta || await Q.meta();
   const r = getReciter();
   if (missing(r, s)) return;
+  if (r.timed) return playRange(s, 1, 0, { toEndOfSurah: true });   // بتوقيت الآيات يعمل زرّا السابق والتالي آية آية
   opts.mode = 'surah';
   clearSeekWait();
   try {
@@ -276,13 +277,26 @@ function show() {
     <a class="btn sm" id="plDl" target="_blank" rel="noopener" download aria-label="تحميل">${icon('download')}</a>
     <button class="icon-btn" id="plClose" aria-label="إغلاق">${icon('x')}</button>`;
   $('#plToggle').onclick = () => { audio.paused ? audio.play() : audio.pause(); updateUi(); };
-  $('#plPrev').onclick = () => { if (opts.mode === 'ayah' && qi > 0) { qi--; rep = 0; playCurrent(); } else audio.currentTime = 0; };
-  $('#plNext').onclick = () => { if (opts.mode === 'ayah' && qi < queue.length - 1) { qi++; rep = 0; playCurrent(); } };
+  $('#plPrev').onclick = () => step(-1);
+  $('#plNext').onclick = () => step(1);
   $('#plProg').oninput = e => { if (audio.duration) audio.currentTime = audio.duration * e.target.value / 100; };
   $('#plNow').onclick = () => { if (queue[qi]?.s) pickReciter(); };
   $('#plRec').onchange = e => useReciter(e.target.value);
   $('#plClose').onclick = stop;
   updateUi();
+}
+/**
+ * الآية السابقة أو التالية. القائمة تبدأ من الآية التي اختارها المستمع، فإذا رجع قبلها نجلب ما قبلها،
+ * ولا نرجع أبداً إلى أول ملف السورة.
+ */
+function step(d) {
+  const it = queue[qi]; if (!it) return;
+  if (opts.mode !== 'ayah') { audio.currentTime = Math.max(0, Math.min((audio.duration || 1e9) - 1, audio.currentTime + d * 10)); return; }
+  if (queue[qi + d] && !(d < 0 && queue[qi - 1].bism && it.a !== 1)) { qi += d; rep = 0; return playCurrent(); }
+  const s = it.bism ? it.forS : it.s, last = queue[queue.length - 1].a, max = meta?.surahs[s - 1].ayahs || last, keep = { ayahRepeat: opts.ayahRepeat, reciter: opts.override, flow: !!opts.flow, toEndOfSurah: !!opts.flow };
+  if (d < 0) { if (it.bism || it.a <= 1) { rep = 0; return playCurrent(); } return playRange(s, it.a - 1, last, keep); }
+  if (last < max) return playRange(s, last + 1, last + 1, keep);
+  if (s < 114 && opts.flow) return playRange(s + 1, 1, 0, keep);
 }
 /** يغيّر القارئ ويكمل من الآية نفسها إن كانت التلاوة جارية */
 export function useReciter(id) {

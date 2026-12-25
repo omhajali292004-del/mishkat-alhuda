@@ -15,7 +15,8 @@ const LEG = (a, f, u, k, t = 0) => ({ a, f, u, k, t }), both = (l) => ({ legR: l
 const FLAT = LEG([.105, .075, 0], [.12, 0, -1], [0, 1, 0], [.08, 0, -1]), HEEL = LEG([.104, .142, -.056], [.08, -.57, -.82], [0, .82, -.57], [.12, 0, -1], .62), TOES = LEG([.10, .152, -.150], [0, -1, .10], [0, -.10, -1], [.06, -.25, -1], 1.25);
 // ---------- الكفّان ----------
 const DOWN = { c: [.272, .832, -.048], f: [-.02, -1, -.10], p: [-1, .02, -.18], s: 'rest', e: [.9, -.3, .8] }, UP = { c: [.250, 1.520, -.185], f: [-.03, 1, -.10], p: [-.05, .08, -1], s: 'flat', e: [.50, -1, .22] };
-const QR = { c: [-.046, 1.258, -.264], f: [-1, -.02, .06], p: [.10, -.04, 1], s: 'wrap', e: [.75, -1, .30] }, QL = { c: [.026, 1.226, -.226], f: [1, -.14, -.05], p: [-.06, -.02, 1], s: 'soft', e: [-.75, -1, .30] };
+// القبض تحت السرّة (المذهب)
+export const QR = { c: [-.050, 1.095, -.247], f: [-1, -.30, .02], p: [.06, -.10, 1], s: 'wrap', e: [1, -.5, .9] }, QL = { c: [.034, 1.050, -.207], f: [1, -.55, -.08], p: [-.06, -.02, 1], s: 'soft', e: [-1, -.5, .9] };
 const FLOOR = { c: [.245, .008, -1.045], f: [-.04, 0, -1], p: [0, -1, 0], s: 'flat', e: [1, .62, .42] }, LAP = { c: [.150, .222, -.470], f: [-.05, -.40, -1], p: [0, -1, .40], s: 'flat', e: [1, -.3, .5] };
 const up = { hips: [0, .99, .02], hipsR: [0, 0, 0], spine: [0, 0, 0], ...both(FLAT), first: 'L' };
 
@@ -42,11 +43,11 @@ POSE.over = { ...POSE.jalsa, hips: [0, .244, -.134], spine: [-.13, 0, 0], ...han
 // ---------- الكفّان في منتصف الطريق: ترتفعان وتنزلان أمام الجسم والمرفقان قريبان من الجنبين ----------
 export const VIA = {
   rise: { c: [.258, 1.180, -.385], f: [-.02, .44, -1], p: [-.34, -.88, -.40], s: 'soft', e: [.22, -1, .45] },
-  fold: { c: [.150, 1.372, -.338], f: [-.58, .56, -.60], p: [-.12, -.70, -.70], s: 'soft', e: [.55, -1, .25] },
+  fold: { c: [.165, 1.300, -.350], f: [-.56, .26, -.78], p: [-.10, -.86, -.44], s: 'soft', e: [.62, -1, .30] },
   drop: { c: [.200, 1.030, -.500], f: [-.05, -.12, -1], p: [-.05, -1, .10], s: 'soft', e: [.42, -1, .35] },
 };
 const lp = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k), mid = (a, b, k, h) => ({ ...POSE[a], hips: lp(POSE[a].hips, POSE[b].hips, k), hipsR: lp(POSE[a].hipsR, POSE[b].hipsR, k), spine: lp(POSE[a].spine, POSE[b].spine, k), neck: lp(POSE[a].neck, POSE[b].neck, k), ...hands(h) });
-const RISE = mid('stand', 'takbir', .5, VIA.rise), FOLD = mid('takbir', 'qabd', .5, VIA.fold), DROP = mid('takbir', 'ruku', .42, VIA.drop), LIFTUP = { ...mid('stand', 'squat', .30, { ...VIA.rise, c: [.235, 1.04, -.440] }), ...both(FLAT) };
+const RISE = mid('stand', 'takbir', .5, VIA.rise), FOLD = mid('takbir', 'qabd', .5, VIA.fold), DROP = mid('takbir', 'ruku', .42, VIA.drop);
 // ---------- الحركات: [الزمن، الوضعية] ----------
 export const MOVE = {
   takbir: ['stand', 'qabd', [[0, 'stand'], [.52, RISE], [1.0, 'takbir'], [1.35, 'takbir'], [1.85, FOLD], [2.35, 'qabd']]],
@@ -56,7 +57,7 @@ export const MOVE = {
   sit: ['sujud', 'jalsa', [[0, 'sujud'], [.5, 'hands'], [1.05, 'back'], [1.6, 'over'], [1.95, 'jalsa']]],
   again: ['jalsa', 'sujud', [[0, 'jalsa'], [.28, 'over'], [.8, 'back'], [1.3, 'hands'], [1.85, 'sujud']]],
   up: ['sujud', 'qabd', [[0, 'sujud'], [.5, 'hands'], [1.05, 'kneel'], [1.8, 'squat'], [3.0, 'qabd']]],
-  third: ['jalsa', 'qabd', [[0, 'jalsa'], [.28, 'over'], [.95, 'kneel'], [1.7, 'squat'], [2.3, LIFTUP], [2.8, 'takbir'], [3.25, FOLD], [3.7, 'qabd']]],
+  third: ['jalsa', 'qabd', [[0, 'jalsa'], [.28, 'over'], [.95, 'kneel'], [1.7, 'squat'], [2.9, 'qabd']]],   // لا يرفع يديه عند القيام من التشهد الأول (الروض المربع)
   last: ['sujud', 'tawarruk', [[0, 'sujud'], [.5, 'hands'], [1.05, 'back'], [1.45, 'swing'], [1.95, 'overT'], [2.3, 'tawarruk']]],
 };
 /** مسار أملس يمرّ بالوضعيات دون توقّف بينها. SH: هيئات الأصابع */
@@ -121,10 +122,10 @@ export class Musalli {
 
 export const flows = () => { if (!FL) { FL = {}; for (const n in MOVE) { FL[n] = flow(MOVE[n][2], SHAPES); FL[n].T = FL[n].end + .8; } } return FL; };
 const NODE = new Map([[P.stand, 'stand'], [P.takbir, 'takbir'], [P.qabd, 'qabd'], [P.itidal, 'qabd'], [P.ruku, 'ruku'], [P.sujud, 'sujud'], [P.jalsa, 'jalsa'], [P.tashahhud, 'jalsa'], [P.tawarruk, 'tawarruk'], [P.taslimR, 'jalsa'], [P.taslimL, 'jalsa'], [P.taslimTR, 'tawarruk'], [P.taslimTL, 'tawarruk']]);
-const CAM = { stand: [[1.25, 1.66, -2.9], [.02, 1.02, -.05]], takbir: [[.95, 1.62, -2.5], [.02, 1.22, -.1]], qabd: [[1.05, 1.58, -2.45], [.02, 1.14, -.1]], ruku: [[2.55, 1.28, -1.75], [0, .74, -.28]], sujud: [[1.95, 1.02, -2.15], [0, .26, -.62]], feet: [[2.45, .66, .12], [0, .22, -.58]], jalsa: [[1.5, 1.02, -2.05], [0, .48, -.36]], tawarruk: [[1.65, .98, -1.95], [0, .42, -.36]], finger: [[.66, .66, -1.22], [.13, .27, -.50]], salam: [[.75, 1.06, -2.0], [0, .72, -.25]] };
+const CAM = { stand: [[1.25, 1.66, -2.9], [.02, 1.02, -.05]], takbir: [[.95, 1.62, -2.5], [.02, 1.22, -.1]], qabd: [[1.05, 1.50, -2.45], [.02, 1.06, -.1]], ruku: [[2.55, 1.28, -1.75], [0, .74, -.28]], sujud: [[1.95, 1.02, -2.15], [0, .26, -.62]], feet: [[2.45, .66, .12], [0, .22, -.58]], jalsa: [[1.5, 1.02, -2.05], [0, .48, -.36]], tawarruk: [[1.65, .98, -1.95], [0, .42, -.36]], finger: [[.66, .66, -1.22], [.13, .27, -.50]], salam: [[.75, 1.06, -2.0], [0, .72, -.25]] };
 
 // في صف النساء تقف الكاميرا أمامهن حتى لا تحجبها التي بجوارها
-const CAMF = { takbir: [[.62, 1.58, -2.55], [.02, 1.22, -.1]], qabd: [[.62, 1.55, -2.45], [.02, 1.14, -.1]], ruku: [[1.0, 1.22, -2.75], [0, .72, -.34]], sujud: [[.72, 1.22, -2.9], [0, .20, -.62]], feet: [[-.72, 1.22, -2.9], [0, .20, -.62]], jalsa: [[.62, 1.12, -2.45], [0, .46, -.36]], tawarruk: [[.66, 1.08, -2.4], [0, .42, -.36]], salam: [[.42, 1.10, -2.15], [0, .72, -.25]] };
+const CAMF = { takbir: [[.62, 1.58, -2.55], [.02, 1.22, -.1]], qabd: [[.62, 1.48, -2.45], [.02, 1.06, -.1]], ruku: [[1.0, 1.22, -2.75], [0, .72, -.34]], sujud: [[.72, 1.22, -2.9], [0, .20, -.62]], feet: [[-.72, 1.22, -2.9], [0, .20, -.62]], jalsa: [[.62, 1.12, -2.45], [0, .46, -.36]], tawarruk: [[.66, 1.08, -2.4], [0, .42, -.36]], salam: [[.42, 1.10, -2.15], [0, .72, -.25]] };
 /** k: {cong: جماعة أو منفرد، eng, GL, buildMosque, ctl, low, prayer, who, Sister} */
 export function salahScene(k) {
   const { eng, GL, ctl } = k, S = eng.scene, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z); eng.studio(true);
