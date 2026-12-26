@@ -1,5 +1,5 @@
 // عامل الخدمة: يجعل النواة والبيانات المحلية متاحة دون اتصال
-const CORE = 'mishkat-try-v76';
+const CORE = 'mishkat-try-v77';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/main.css', 'css/grand.css',
   'assets/icon.svg', 'assets/fonts/amiri-400.woff2', 'assets/fonts/amiri-700.woff2', 'assets/fonts/amiri-l400.woff2', 'assets/fonts/amiri-l700.woff2',

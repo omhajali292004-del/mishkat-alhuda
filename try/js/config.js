@@ -33,6 +33,11 @@ export const CONFIG = {
     // ملف السورة مع توقيتات الآيات (read=205)؛ وأربع سور لم تُنشر بصوته بعد
     { id: 'hudhaifi_a', name: 'أحمد بن علي الحذيفي',  en: 'Ahmad Al-Hudhaifi',       ayah: null, match: ['أحمد الحذيفي'], miss: [33, 37, 40, 46],
       timed: { server: 'https://cdn.mp3quran.net/audio/ahmad-hudhaifi/r1/', read: 205 } },
+    // ملف السورة مع توقيتات الآيات (read=137). السبع الناقصة ملفاتها على الخادم لكن MP3Quran لا يعدّها من مصحفه، وصوتها مختلف عن بقيته
+    { id: 'talib',    name: 'أحمد طالب بن حميد',      en: 'Ahmad Talib bin Humaid',  ayah: null, match: ['أحمد طالب'], miss: [9, 14, 16, 17, 23, 24, 33],
+      timed: { server: 'https://cdn.mp3quran.net/audio/ahmad-humaid/r1/', read: 137 } },
+    { id: 'dosari',   name: 'ياسر الدوسري',            en: 'Yasser Al-Dosari',        ayah: null, match: ['ياسر الدوسري'],
+      timed: { server: 'https://cdn.mp3quran.net/audio/yasser-dosari/r1/', read: 92 } },
     // قرّاء إضافيون ذُكروا مع الخيارات في المتطلبات
     { id: 'husary',   name: 'محمود خليل الحصري',       en: 'Al-Husary',               ayah: 'Husary_128kbps',            match: ['الحصري'] },
     { id: 'husary_m', name: 'الحصري (المصحف المعلّم)',  en: 'Al-Husary (Muallim)',     ayah: 'Husary_Muallim_128kbps',    match: ['الحصري'], moshaf: /المعلم/ },
