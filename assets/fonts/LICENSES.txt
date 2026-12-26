@@ -2,3 +2,7 @@ thuluth.woff2  : "ae_Tholoth", Copyright (c) 2004-2006 Arabeyes Project (Khotot)
                  Source: https://packages.ubuntu.com/noble/fonts-arabeyes
 amiri*, amiri-quran : Amiri Project, SIL Open Font License 1.1
 tajawal*       : Tajawal by Boutros Fonts, SIL Open Font License 1.1
+
+hafs-20.*      : KFGQPC HAFS Uthmanic Script v2.0 (package Hafs_20 from QuranEnc.com). Copyright (c) 2010 King Fahd Glorious Quran Printing Complex.
+                 Free of cost to use, copy and distribute; must not be sold, modified, altered, translated, reverse engineered, decompiled or reproduced.
+                 Shipped here unmodified; the full licence text is inside the font file (name table, record 13).

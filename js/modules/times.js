@@ -3,11 +3,13 @@
 //  والتاريخ الهجري (أم القرى) والجدول الشهري.
 // =====================================================================
 import * as adhan from '../../vendor/adhan.esm.min.js';
-import { CITIES, METHODS, HANAFI_DEFAULT } from '../data/cities.js';
+import { CITIES, METHODS } from '../data/cities.js';
 import { store, $, $$, esc, hijri, greg, toast, arNum } from '../core/util.js';
 import { t, lang } from '../core/i18n.js';
 import { icon } from '../core/icons.js';
 
+/** ثلث الليل الأول من الغروب إلى الفجر */
+const firstThird = (pt) => new Date(pt.maghrib.getTime() + (new adhan.SunnahTimes(pt).lastThirdOfTheNight.getTime() - pt.maghrib.getTime()) / 2);
 const KEYS = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const methodParams = (m) => ({
   UQ: adhan.CalculationMethod.UmmAlQura, EG: adhan.CalculationMethod.Egyptian, MWL: adhan.CalculationMethod.MuslimWorldLeague,
@@ -20,13 +22,13 @@ export function getLocation() {
   const saved = store.get('location');
   if (saved) return saved;
   const c = CITIES[0];
-  return { name: c[0], country: c[2], lat: c[3], lng: c[4], tz: c[5], method: c[6], hanafi: false };
+  return { name: c[0], country: c[2], lat: c[3], lng: c[4], tz: c[5], method: c[6] };
 }
 const saveLocation = (l) => store.set('location', l);
 
 export function compute(loc, date = new Date()) {
   const params = methodParams(loc.method);
-  params.madhab = loc.hanafi ? adhan.Madhab.Hanafi : adhan.Madhab.Shafi;
+  params.madhab = adhan.Madhab.Shafi;   // العصر إذا صار ظل الشيء مثله بعد ظل الزوال (المذهب)
   if (Math.abs(loc.lat) > 48) params.highLatitudeRule = adhan.HighLatitudeRule.recommended(new adhan.Coordinates(loc.lat, loc.lng));
   // نحسب بحسب تاريخ المدينة المحلي لا تاريخ الجهاز
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: loc.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
@@ -52,7 +54,7 @@ export function nextPrayerSummary() {
   const loc = getLocation();
   const n = nextOf(loc), mins = Math.max(0, Math.round((n.at - new Date()) / 60000)), h = Math.floor(mins / 60), m = mins % 60;
   const hW = h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : `${arNum(h)} ${h > 10 ? 'ساعة' : 'ساعات'}`, mW = m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : `${arNum(m)} ${m > 10 ? 'دقيقة' : 'دقائق'}`;
-  const leftText = lang() !== 'ar' ? `${h ? h + ' h ' : ''}${m} min` : mins === 0 ? 'حان الوقت' : 'بعد ' + [h ? hW : '', m ? mW : ''].filter(Boolean).join(' و');
+  const leftText = lang() !== 'ar' ? `in ${h ? h + ' h ' : ''}${m} min` : mins === 0 ? 'حان الوقت' : 'بعد ' + [h ? hW : '', m ? mW : ''].filter(Boolean).join(' و');
   return { name: t(n.key), time: fmt(n.at, loc.tz), city: loc.name, left: leftStr(n.at - new Date()), leftText };
 }
 /** الصلوات الخمس لليوم مع حالة كل منها (للشريط في الصفحة الرئيسية) */
@@ -77,7 +79,7 @@ export async function mount(view) {
       <div class="card">
         <div class="muted">${esc(t('nextPrayer'))}: <b>${esc(t(nx.key))}</b> — ${esc(fmt(nx.at, loc.tz))}</div>
         <div class="countdown" id="cd">${leftStr(nx.at - new Date())}</div>
-        <div class="muted small">${esc(loc.name)}، ${esc(loc.country || '')} • ${esc(METHODS[loc.method] || '')} • ${loc.hanafi ? 'العصر: حنفي' : 'العصر: الجمهور'}</div>
+        <div class="muted small">${esc(loc.name)}، ${esc(loc.country || '')} • ${esc(METHODS[loc.method] || '')}</div>
       </div>
       <div class="card">
         <div class="row">
@@ -90,16 +92,17 @@ export async function mount(view) {
         </div>
         <div class="row" style="margin-top:8px">
           <select id="tMethod" style="flex:1">${Object.entries(METHODS).map(([k, v]) => `<option value="${k}" ${k === loc.method ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-          <label class="row small"><input type="checkbox" id="tHanafi" ${loc.hanafi ? 'checked' : ''}> عصر حنفي</label>
         </div>
       </div>
     </div>
+    <div class="card" id="tAl" style="margin-top:14px"></div>
     <div class="times-grid" style="margin-top:14px">
       ${KEYS.map(k => `<div class="ptime ${k === nx.key ? 'next' : ''}"><span>${esc(t(k))}</span><b>${esc(fmt(pt[k], loc.tz))}</b></div>`).join('')}
     </div>
     <div class="grid two" style="margin-top:14px">
       <div class="card"><h3>أوقات مستحبة</h3><ul class="list">
         <li>ثلث الليل الأخير يبدأ: <b>${esc(fmt(new adhan.SunnahTimes(pt).lastThirdOfTheNight, loc.tz))}</b></li>
+        <li>آخر الوقت المختار للعشاء (ثلث الليل الأول): <b>${esc(fmt(firstThird(pt), loc.tz))}</b></li>
         <li>منتصف الليل الشرعي: <b>${esc(fmt(new adhan.SunnahTimes(pt).middleOfTheNight, loc.tz))}</b></li>
         <li>وقت الضحى: بعد الشروق بنحو ربع ساعة حتى قبيل الظهر بعشر دقائق.</li></ul></div>
       <div class="card"><h3>${esc(t('qibla'))}</h3><p>اتجاه القبلة من ${esc(loc.name)}: <b>${arNum(adhan.Qibla(new adhan.Coordinates(loc.lat, loc.lng)).toFixed(1))}°</b> من الشمال الجغرافي باتجاه عقارب الساعة.</p><a class="btn" href="#qibla">${icon('qibla')}<span>${esc(t('qibla'))}</span></a></div>
@@ -121,9 +124,9 @@ export async function mount(view) {
       c ? setCity(c) : toast('لم يُعثر على المدينة');
     };
     $('#tMethod').onchange = e => { loc.method = e.target.value; saveLocation(loc); render(); };
-    $('#tHanafi').onchange = e => { loc.hanafi = e.target.checked; saveLocation(loc); render(); };
     $('#tLocate').onclick = locate;
 
+    import('../core/alerts.js').then(m => m.panel($('#tAl'))).catch(console.error);
     // الجدول الشهري
     const now = new Date(), y = now.getFullYear(), m = now.getMonth();
     const days = new Date(y, m + 1, 0).getDate();
@@ -145,7 +148,7 @@ export async function mount(view) {
   }
 
   function setCity(c) {
-    loc = { name: c[0], country: c[2], lat: c[3], lng: c[4], tz: c[5], method: c[6], hanafi: HANAFI_DEFAULT.includes(c[2]) };
+    loc = { name: c[0], country: c[2], lat: c[3], lng: c[4], tz: c[5], method: c[6] };
     saveLocation(loc); render();
   }
 
@@ -157,11 +160,11 @@ export async function mount(view) {
       let best = CITIES[0], bd = 1e9;
       for (const c of CITIES) { const d = (c[3] - lat) ** 2 + (c[4] - lng) ** 2; if (d < bd) { bd = d; best = c; } }
       loc = { name: bd < 0.5 ? best[0] : `موقعي (${lat.toFixed(2)}، ${lng.toFixed(2)})`, country: best[2], lat, lng,
-        tz: Intl.DateTimeFormat().resolvedOptions().timeZone, method: best[6], hanafi: HANAFI_DEFAULT.includes(best[2]) };
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone, method: best[6] };
       saveLocation(loc); render(); toast('تم تحديد موقعك');
     }, () => toast('تعذّر الوصول إلى الموقع — اختر مدينتك يدوياً'), { enableHighAccuracy: true, timeout: 10000 });
   }
 
   render();
-  return () => clearInterval(timer);
+  return () => { clearInterval(timer); import('../core/adhan.js').then(m => { if (!$('#adhanBar')) m.hush(); }); };
 }

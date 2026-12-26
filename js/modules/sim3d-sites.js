@@ -8,6 +8,7 @@ import * as ARC from './sim3d-arch.js';
 import { patch, NOISE } from './sim3d-fx.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { crowdFrom } from './sim3d-assets.js';
+import { realCrowd } from './sim3d-crowd.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -120,7 +121,7 @@ function stairs(G, h, C, { a0, len, swing, turns, w = 2.6, stop = 9 }) {
   return { tops, near: (x, z) => S.some((p, i) => i % 3 === 0 && (p[0] - x) ** 2 + (p[1] - z) ** 2 < 14) };
 }
 function people(G, GL, list) {   // [x, y, z, rot]
-  if (!GL.person || !list.length) return; const C = crowdFrom(GL.person, list.length, { mixed: true, quality: 'low' }); G.add(C.mesh, ...C.extra); list.forEach((p, i) => C.set(i, p[0], p[1], p[2], p[3], .93 + (i * 37 % 13) / 100)); C.commit();
+  if (!(GL.crowd || GL.person) || !list.length) return; const C = GL.crowd ? realCrowd(GL.crowd, list.length, { mix: { mi: .4, f: .35, th: .25 }, quality: 'low' }) : crowdFrom(GL.person, list.length, { mixed: true, quality: 'low' }); G.add(C.mesh, ...C.extra); list.forEach((p, i) => C.set(i, p[0], p[1], p[2], p[3], .93 + (i * 37 % 13) / 100)); C.commit();
 }
 
 function hira(k, G, low) {

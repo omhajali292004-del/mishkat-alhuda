@@ -2,15 +2,18 @@
 //  المتون العلمية — مكتبة متون مصنّفة: قراءة وحفظ، واستماع، وتسميع بالصوت.
 //  النصوص تُحمّل عند فتح المتن فقط، والفهرس خفيف.
 // =====================================================================
+import { gate, has, native } from '../core/packs.js';
 import { local, store, $, $$, esc, arNum, normAr, debounce } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { renderMatn } from './mutun-page.js';
 import { mountPlans, plans } from './mutun-plan.js';
 
 const FIELDS = [
-  ['العقيدة', 'star'], ['التجويد', 'tajweed'], ['القراءات', 'mushaf'], ['علوم القرآن', 'qmap'], ['الحديث', 'hadith'], ['المصطلح', 'search'], ['الفقه', 'salah'],
+  ['العقيدة', 'star'], ['التجويد', 'tajweed'], ['القراءات', 'mushaf'], ['علوم القرآن', 'scroll'], ['الحديث', 'hadith'], ['المصطلح', 'search'], ['الفقه', 'salah'],
   ['أصول الفقه', 'compass'], ['الفرائض', 'mirath'], ['النحو', 'mutun'], ['الصرف', 'mutun'], ['البلاغة', 'quote'], ['اللغة', 'book'], ['السيرة', 'atlas'], ['الآداب', 'zad'], ['المنطق', 'info'],
 ];
+// ترتيب الفنون في الصفحة الأولى: مجموعات متقاربة (الأرقام مواضعها في FIELDS)
+const FAMS = [['القرآن وعلومه', [1, 2, 3]], ['العقيدة والحديث', [0, 4, 5]], ['الفقه وأصوله', [6, 7, 8]], ['اللغة العربية', [9, 10, 11, 12]], ['السيرة والآداب والمنطق', [13, 14, 15]]];
 const LEVELS = ['', 'مبتدئ', 'متوسط', 'متقدم', 'منتهٍ'];
 const DIA = { full: 'مشكول', part: 'مشكول جزئياً', none: 'غير مشكول' };
 // متون طالب العلم: ترتيب متدرّج، يُتقن كل مستوى قبل الذي يليه
@@ -50,6 +53,9 @@ function renderIndex(view, index, arg) {
   if (tab === 'plans') return mountPlans(box, index, pre);
   if (tab === 'levels') return renderLevels(box, index);
   renderAll(box, index);
+  // قراءة المتون كلها دون إنترنت (داخل التطبيق هي مضمّنة أصلاً)
+  if (native()) return; const paths = [...index.filter(m => m.id !== 'nawawi40').map(m => `data/mutun/${m.id}.json`), ...['jazariyya', 'tuhfa', 'shatibiyya'].map(k => `data/mutun/sharh-${k}.json`)];
+  has(paths).then(y => { if (!box.isConnected) return; box.insertAdjacentHTML('beforeend', `<button class="btn block mt-off" ${y ? 'disabled' : ''}>${icon(y ? 'check' : 'download')}<span>${y ? 'كل المتون على جهازك، وتعمل بدون نت' : 'حمّل كل المتون للقراءة بدون نت'}</span></button>`); $('.mt-off', box).onclick = async () => { if (await gate({ id: 'mutun', title: 'المتون بدون نت', paths })) renderIndex(view, index, arg); }; });
 }
 const memorized = (m) => { const best = store.get('matnBest:' + m.id); return best ? Math.min(100, Math.round((Object.keys(best).length - 1) / Math.max(1, m.count) * 100)) : 0; };
 function renderLevels(box, index) {
@@ -57,10 +63,10 @@ function renderLevels(box, index) {
     ${ids.map(id => { const m = index.find(x => x.id === id); if (!m) return ''; const p = memorized(m); return `<div class="mt-st-row"><a href="${href(m)}"><span class="mt-ring" style="--p:${p}">${p >= 100 ? icon('check') : arNum(p) + '٪'}</span><span><b>${esc(m.title)}</b><small>${esc(m.field)}، ${arNum(m.count)} ${unit(m)}</small></span></a><a class="btn sm ghost" href="#mutun-plans:${m.id}">${icon('plus')}<span>خطة</span></a></div>`; }).join('')}</div></section>`).join('');
 }
 const isAud = (m) => m.readers?.length || m.kind === 'hadith';
-const rowOf = (m) => { const pct = memorized(m); return `
+const rowOf = (m, field) => { const pct = memorized(m), who = arNum(m.author).replace(/\s*\(ت[^)]*\)/, ''), tag = plans().some(p => p.id === m.id) ? 'في وردك' : pct ? `سمّعت ${arNum(pct)}٪` : ''; return `
     <a class="mt-row" href="${href(m)}">
-      <span class="mt-main"><b>${esc(m.title)}</b><small>${esc(arNum(m.author))}</small>
-        <span class="mt-meta"><i>${arNum(m.count)} ${unit(m)}</i><i>${LEVELS[m.level] || ''}</i>${isAud(m) ? `<i class="snd">${icon('music')}مسموع</i>` : ''}${plans().some(p => p.id === m.id) ? '<i class="ok">في وردك</i>' : pct ? `<i class="ok">سمّعت ${arNum(pct)}٪</i>` : ''}</span></span>
+      <span class="mt-main"><b>${esc(m.title)}</b><small>${esc(field === true ? `${m.field}، ${who}` : who)}</small></span>
+      <span class="mt-side">${tag ? `<i class="ok">${tag}</i>` : ''}<i>${isAud(m) ? `<span class="snd" title="مسموع">${icon('music')}</span>` : ''}${arNum(m.count)} ${unit(m)}</i></span>
       <span class="mt-go">${icon('next')}</span>
     </a>`; };
 const countWord = (n) => `${arNum(n)} ${n === 1 ? 'متن' : n <= 10 ? 'متون' : 'متناً'}`;
@@ -71,25 +77,22 @@ function renderAll(view, index) {
   <label class="mt-search">${icon('search')}<input type="search" id="mtQ" placeholder="ابحث باسم المتن أو المؤلف" aria-label="بحث في المتون"></label>
   <div id="mtHome">
     ${lastM ? `<a class="mt-last" href="${href(lastM)}">${icon('mutun')}<span><small>تابع من حيث وقفت</small><b>${esc(lastM.title)}</b></span>${icon('next')}</a>` : ''}
-    <h2 class="mt-h">اختر الفن</h2>
-    <div class="mt-fields">${FIELDS.map(([f, ic], i) => `<a href="#mutun-f:${i}"><span class="mt-seal">${icon(ic)}</span><span><b>${esc(f)}</b><small>${countWord(index.filter(m => m.field === f).length)}</small></span></a>`).join('')}<a class="wide" href="#mutun-f:aud"><span class="mt-seal">${icon('music')}</span><span><b>المتون المسموعة</b><small>${countWord(index.filter(isAud).length)} بأصوات القرّاء</small></span></a></div>
+    ${FAMS.map(([t, L]) => `<h2 class="mt-h">${t}</h2><div class="mt-fam" style="--n:${L.length}">${L.map(i => `<a href="#mutun-f:${i}">${icon(FIELDS[i][1])}<b>${esc(FIELDS[i][0])}</b><small>${countWord(index.filter(m => m.field === FIELDS[i][0]).length)}</small></a>`).join('')}</div>`).join('')}
+    <div class="mt-fields"><a class="wide" href="#mutun-f:aud"><span class="mt-seal">${icon('music')}</span><span><b>المتون المسموعة</b><small>${countWord(index.filter(isAud).length)} بأصوات القرّاء</small></span></a></div>
   </div>
   <div id="mtList" hidden></div>`;
   $('#mtQ').oninput = debounce(e => {
     const q = normAr(e.target.value).trim(), L = $('#mtList'); $('#mtHome').hidden = !!q; L.hidden = !q; if (!q) return;
     const hit = index.filter(m => normAr(`${m.title} ${m.full} ${m.author} ${m.field}`).includes(q));
-    L.innerHTML = hit.length ? `<div class="mt-grid">${hit.map(rowOf).join('')}</div>` : '<div class="empty">لا يوجد متن بهذا الاسم. جرّب كلمة أقصر.</div>';
+    L.innerHTML = hit.length ? `<div class="mt-grid">${hit.map(m => rowOf(m, true)).join('')}</div>` : '<div class="empty">لا يوجد متن بهذا الاسم. جرّب كلمة أقصر.</div>';
   }, 180);
 }
 function renderField(view, index, key) {
   const aud = key === 'aud', f = aud ? 'المتون المسموعة' : FIELDS[+key]?.[0]; if (!f) { location.hash = 'mutun'; return; }
-  const all = index.filter(m => aud ? isAud(m) : m.field === f).sort((a, b) => a.level - b.level || a.count - b.count), lv = [...new Set(all.map(m => m.level))]; let cur = 0;
+  const all = index.filter(m => aud ? isAud(m) : m.field === f).sort((a, b) => a.level - b.level || a.count - b.count), lv = [...new Set(all.map(m => m.level))];
   view.innerHTML = `<header class="mt-fh"><a href="#mutun" aria-label="كل الفنون">${icon('back')}</a><span class="mt-seal">${icon(aud ? 'music' : FIELDS[+key][1])}</span><div><h1>${esc(f)}</h1><p>${countWord(all.length)}، من الأسهل إلى الأوسع</p></div></header>
-  ${lv.length > 1 && all.length > 5 ? `<div class="chips" id="mtL"><button class="chip sm on" data-l="0">الكل</button>${lv.map(l => `<button class="chip sm" data-l="${l}">${LEVELS[l]}</button>`).join('')}</div>` : ''}<div class="mt-grid" id="mtList"></div>
+  ${lv.map(l => `${lv.length > 1 && LEVELS[l] ? `<h2 class="mt-lv">${LEVELS[l]}</h2>` : ''}<div class="mt-grid">${all.filter(m => m.level === l).map(m => rowOf(m)).join('')}</div>`).join('')}
   <p class="small muted">النصوص التراثية في الملك العام. وما كان مصدره غير مشكول تركناه كما هو؛ لأن الخطأ في ضبط المتن يُفسد الحفظ.</p>`;
-  const paint = () => { $('#mtList').innerHTML = all.filter(m => !cur || m.level === cur).map(rowOf).join(''); };
-  if ($('#mtL')) $('#mtL').onclick = (e) => { const c = e.target.closest('[data-l]'); if (!c) return; cur = +c.dataset.l; $$('#mtL .chip').forEach(x => x.classList.toggle('on', x === c)); paint(); };
-  paint();
 }
 
 // ---------- رموز الشاطبية: لوحة تفاعلية ----------

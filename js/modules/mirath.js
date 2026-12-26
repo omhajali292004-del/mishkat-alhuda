@@ -2,6 +2,8 @@
 //  حاسبة المواريث — واجهة محرك الفرائض (js/core/faraid.js)
 //  التركة ← تجهيز الميت ← الديون ← الوصية (بحد الثلث) ← قسمة الباقي على الورثة
 // =====================================================================
+import { tr } from '../core/tr.js';
+import { uiLoc } from '../core/i18n.js';
 import { store, $, $$, esc, arNum } from '../core/util.js';
 import { solve, HEIRS } from '../core/faraid.js';
 
@@ -22,12 +24,12 @@ const PRESETS = [
   ['ابنان وبنت وزوجة', { sex: 'm', wife: 1, son: 2, dau: 1 }],
 ];
 
-const fmtMoney = (x, cur) => x.toLocaleString('ar-SA', { maximumFractionDigits: 2 }) + (cur ? ' ' + cur : '');
+const fmtMoney = (x, cur) => x.toLocaleString(uiLoc('ar-SA'), { maximumFractionDigits: 2 }) + (cur ? ' ' + cur : '');
 // كسر رأسي (البسط فوق المقام) حتى لا يلتبس اتجاه القراءة
 const frac = (f) => f.zero ? '—' : f.d === 1 ? arNum(f.n) : `<span class="frac" aria-label="${arNum(f.n)} من ${arNum(f.d)}"><span>${arNum(f.n)}</span><span>${arNum(f.d)}</span></span>`;
 
 export async function mount(view) {
-  const st = Object.assign({ sex: 'm', heirs: {}, estate: '', funeral: '', debts: '', will: '', cur: 'ريال', gfMode: 'exclude' }, store.get('mirath', {}));
+  const st = Object.assign({ sex: 'm', heirs: {}, estate: '', funeral: '', debts: '', will: '', cur: tr('ريال') }, store.get('mirath', {}));
   const save = () => store.set('mirath', st);
 
   view.innerHTML = `
@@ -48,10 +50,6 @@ export async function mount(view) {
       <h3 style="margin-top:14px">٣. الورثة الأحياء</h3>
       <div class="row small" style="margin-bottom:6px"><span class="muted">أمثلة:</span>${PRESETS.map((p, i) => `<button class="btn sm ghost" data-pre="${i}">${esc(p[0])}</button>`).join('')}<button class="btn sm" id="mClear">مسح الكل</button></div>
       <div id="mHeirs"></div>
-      <details class="mir-opt"><summary>مسألة الجد مع الإخوة</summary>
-        <label class="row"><input type="radio" name="gf" value="exclude"> الجد يحجب الإخوة كالأب — قول أبي بكر الصديق وابن عباس، واختيار ابن تيمية وابن باز وابن عثيمين</label>
-        <label class="row"><input type="radio" name="gf" value="share"> الجد يقاسم الإخوة الأشقاء ولأب بالأحظ (مع المعادّة والأكدرية) — قول زيد بن ثابت ومذهب الجمهور</label>
-      </details>
     </section>
     <section class="mir-out" id="mOut"></section>
   </div>
@@ -60,7 +58,7 @@ export async function mount(view) {
     <ul>
       <li>يُفترض أن جميع الورثة المدخلين أحياء وقت الوفاة، ومسلمون، وليس بأحدهم مانع من موانع الإرث (القتل، اختلاف الدين، الرق).</li>
       <li>تُخرج من التركة بالترتيب: مؤنة التجهيز، ثم الديون، ثم الوصية لغير وارث في حدود الثلث (ما زاد عليه موقوف على إجازة الورثة)، ثم يُقسم الباقي.</li>
-      <li>مواضع الخلاف: يُعمل بمذهب الحنابلة: لا يُرد على الزوجين، وترث الجدة لأب مع ابنها (الأب)، ولا يُشرَّك الأشقاء مع الإخوة لأم في المشرَّكة. ومسألة الجد والإخوة بحسب اختيارك أعلاه.</li>
+      <li>الحساب كله على مذهب الإمام أحمد: يقاسم الجدُّ الإخوةَ الأشقاء ولأب بالأحظّ له، ولا يُرد على الزوجين، وترث الجدة لأب مع ابنها (الأب)، ولا يُشرَّك الأشقاء مع الإخوة لأم في المشرَّكة.</li>
       <li>لا تشمل الحاسبة: ذوي الأرحام، والحمل، والمفقود، والخنثى المشكل، والغرقى والهدمى، والمناسخات (وفاة وارث قبل القسمة)، وتوريث الجدات البعيدات. هذه الحالات تُراجع فيها المحكمة أو أهل العلم.</li>
     </ul>
   </details>`;
@@ -89,7 +87,6 @@ export async function mount(view) {
   money.forEach(([id, k]) => { const el = $('#' + id); el.value = st[k]; el.oninput = () => { st[k] = el.value; save(); calc(); }; });
   $$('#mSex [data-sex]').forEach(b => b.onclick = () => { st.sex = b.dataset.sex; delete st.heirs[st.sex === 'm' ? 'husband' : 'wife']; save(); syncSex(); renderHeirs(); calc(); });
   const syncSex = () => $$('#mSex [data-sex]').forEach(b => b.classList.toggle('on', b.dataset.sex === st.sex));
-  $$('input[name="gf"]').forEach(r => { r.checked = r.value === st.gfMode; r.onchange = () => { st.gfMode = r.value; save(); calc(); }; });
   $$('[data-pre]').forEach(b => b.onclick = () => { const p = PRESETS[+b.dataset.pre][1]; st.sex = p.sex; st.heirs = Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'sex')); save(); syncSex(); renderHeirs(); calc(); });
   $('#mClear').onclick = () => { st.heirs = {}; save(); renderHeirs(); calc(); };
 
@@ -97,7 +94,7 @@ export async function mount(view) {
     const out = $('#mOut');
     const heirs = { ...st.heirs }; if (st.sex === 'm') delete heirs.husband; else delete heirs.wife;
     if (!Object.keys(heirs).length) { out.innerHTML = `<div class="card empty"><p>أضف الورثة لعرض القسمة.</p></div>`; return; }
-    const r = solve(heirs, { gfMode: st.gfMode });
+    const r = solve(heirs);
     // المبالغ
     const n = (x) => Math.max(0, +x || 0);
     const gross = n(st.estate), fun = n(st.funeral), debt = n(st.debts);
@@ -107,7 +104,7 @@ export async function mount(view) {
     const hasMoney = gross > 0;
     const cur = st.cur;
     const rows = r.rows.filter(x => !x.share.zero), out0 = r.rows.filter(x => x.share.zero);
-    const pct = (f) => (f.v * 100).toLocaleString('ar-SA', { maximumFractionDigits: 2 }) + '٪';
+    const pct = (f) => (f.v * 100).toLocaleString(uiLoc('ar-SA'), { maximumFractionDigits: 2 }) + '٪';
     out.innerHTML = `
     ${hasMoney ? `<div class="card mir-ledger">
       <div><span>إجمالي التركة</span><b>${fmtMoney(gross, cur)}</b></div>

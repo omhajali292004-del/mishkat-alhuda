@@ -48,6 +48,12 @@ const TILES = [
   ['all', 'جميع أبواب الحصن', 'list', ['#5b6b73', '#2d373c'], 'ALL'],
 ];
 
+/** نسبة ما أُنجز اليوم من باب (للصفحة الرئيسية) */
+export async function zikrPct(id) {
+  const tl = TILES.find(x => x[0] === id); if (!tl) return null; const data = await local('azkar.json'), pr = store.get('azkarProg', {}), c = pr.day === todayKey() ? pr.c : {}; let a = 0, b = 0;
+  for (const n of tl[4]) (data.find(g => g.cat === n)?.items || []).forEach((it, i) => { a += it.c; b += Math.min(it.c, c[`${n}#${i}`] || 0); }); return a ? Math.round(b / a * 100) : 0;
+}
+
 export async function mount(view, ctx) {
   const data = await local('azkar.json');
   const byCat = new Map(data.map(g => [g.cat, g]));

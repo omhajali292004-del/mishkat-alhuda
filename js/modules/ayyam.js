@@ -2,7 +2,8 @@
 //  ذاكرة الأيام — ما وقع في مثل هذا اليوم والشهر من التاريخ الإسلامي (بالتقويم الهجري)
 //  اسم القسم أصلي خاص بمشكاة الهدى.
 // =====================================================================
-import { $, $$, esc, arNum, store, copy, toast } from '../core/util.js';
+import { uiLoc } from '../core/i18n.js';
+import { $, $$, esc, arNum, store, toast, centerIn } from '../core/util.js';
 import { DAYS as D1, MONTHS } from '../data/ayyam.js';
 import { DAYS2, STORIES, SUNAN, QUIZ } from '../data/ayyam-more.js';
 import { icon } from '../core/icons.js';
@@ -31,7 +32,7 @@ export function eventsFor(m, d) {
 function season(m, d, wd) {
   const L = [];
   if (m === 9) L.push(d >= 21 ? ['العشر الأواخر', 'التمس ليلة القدر، وأحيِ الليل، وأيقظ أهلك.'] : ['رمضان', 'صيام وقيام وقرآن.']);
-  if (m === 12 && d < 9) L.push(['عشر ذي الحجة', '«ما من أيام العمل الصالح فيها أحب إلى الله من هذه الأيام» (البخاري).']);
+  if (m === 12 && d < 9) L.push(['عشر ذي الحجة', 'قال النبي صلى الله عليه وسلم: «ما من أيام العمل الصالح فيها أحب إلى الله من هذه الأيام» (البخاري).']);
   if (m === 12 && d === 9) L.push(['يوم عرفة', 'صيامه لغير الحاج يكفّر السنة الماضية والباقية (مسلم).']);
   if (m === 12 && d >= 11 && d <= 13) L.push(['أيام التشريق', 'أيام أكل وشرب وذكر لله، ولا تُصام.']);
   if (m === 1 && (d === 9 || d === 10)) L.push([d === 9 ? 'تاسوعاء' : 'عاشوراء', 'صم اليوم. عاشوراء يكفّر السنة الماضية (مسلم).']);
@@ -62,7 +63,7 @@ export async function mount(view) {
   function render() {
     const { m, d } = cur, { exact, month } = eventsFor(m, d), isT = m === today.m && d === today.d, k = nth(m, d), g = new Date(); g.setDate(g.getDate() + off);
     const st = storyOf(m, d), sn = SUNAN[(k + m) % SUNAN.length], q = QUIZ[k % QUIZ.length], pr = people[(k * 3 + m) % people.length], se = season(m, d, g.getDay()), done = store.get('aySunna', {}), ans = store.get('ayQuiz', {});
-    $('#ayDate').textContent = `${arNum(d)} ${MONTHS[m - 1]}`; $('#ayToday').textContent = isT ? 'اليوم' : off > 0 ? (off === 1 ? 'غداً' : `بعد ${arNum(off)} يوماً`) : off === -1 ? 'أمس' : `قبل ${arNum(-off)} يوماً`; $('#ayDay').textContent = new Intl.DateTimeFormat('ar', { weekday: 'long' }).format(g);
+    $('#ayDate').textContent = `${arNum(d)} ${MONTHS[m - 1]}`; $('#ayToday').textContent = isT ? 'اليوم' : off > 0 ? (off === 1 ? 'غداً' : `بعد ${arNum(off)} يوماً`) : off === -1 ? 'أمس' : `قبل ${arNum(-off)} يوماً`; $('#ayDay').textContent = new Intl.DateTimeFormat(uiLoc('ar'), { weekday: 'long' }).format(g);
     const opt = [0, 1, 2].map(i => (i + k) % 3), a = ans[kSt()], right = Object.values(ans).filter(x => x === 0).length;
     $('#ayBody').innerHTML = `
       ${se.length ? `<div class="ad-se">${se.map(([t, x]) => `<p><b>${esc(t)}</b>${esc(x)}</p>`).join('')}</div>` : ''}
@@ -72,7 +73,7 @@ export async function mount(view) {
       <button class="ad-sn card ${done[kSt()] ? 'ok' : ''}" id="aySn" aria-pressed="${!!done[kSt()]}"><i>${icon('check')}</i><span><small>سنّة اليوم</small><b>${esc(sn.t)}</b><span>${esc(sn.x)}</span><small class="src">${esc(sn.src)}</small></span></button>
       <a class="ad-pr card" href="#atlas-${pr.id}"><span class="mt-seal">${icon('star')}</span><span><small>علَم اليوم</small><b>${esc(pr.name)}</b><span>${esc(pr.bio.split(/(?<=[.؛])\s/)[0])}</span></span>${icon('next')}</a>`;
     $('#ayMon').innerHTML = month.length ? `<h2 class="mt-h">ومن وقائع ${esc(MONTHS[m - 1])}</h2>${month.map(ev).join('')}` : '';
-    $$('#ayM .chip').forEach(b => b.classList.toggle('on', +b.dataset.m === m)); $('#ayM .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    $$('#ayM .chip').forEach(b => b.classList.toggle('on', +b.dataset.m === m)); centerIn($('#ayM .on'));
     const has = new Set(DAYS.filter(e => e.m === m && e.d).map(e => e.d));
     $('#ayCal').innerHTML = Array.from({ length: 30 }, (_, i) => `<button data-d="${i + 1}" class="${has.has(i + 1) ? 'has' : ''} ${i + 1 === d ? 'on' : ''} ${m === today.m && i + 1 === today.d ? 'now' : ''}">${arNum(i + 1)}</button>`).join('');
   }
@@ -86,7 +87,7 @@ export async function mount(view) {
     const o = e.target.closest('[data-o]'); const y = scrollY;
     if (o) { const L = store.get('ayQuiz', {}); L[kSt()] = +o.dataset.o; store.set('ayQuiz', L); navigator.vibrate?.(L[kSt()] ? 40 : 12); render(); scrollTo(0, y); }
     else if (e.target.closest('#aySn')) { const L = store.get('aySunna', {}); L[kSt()] ? delete L[kSt()] : (L[kSt()] = 1); store.set('aySunna', L); if (L[kSt()]) toast('تقبّل الله منك'); render(); scrollTo(0, y); }
-    else if (e.target.closest('#ayShare')) { const s = storyOf(cur.m, cur.d), t = `${s.t}\n\n${s.x}\n\n${s.w}\n(${s.src})\nمشكاة الهدى`; navigator.share ? navigator.share({ text: t }).catch(() => {}) : copy(t); }
+    else if (e.target.closest('#ayShare')) { const s = storyOf(cur.m, cur.d); import('../core/card.js').then(m => m.shareCard({ title: s.t, text: s.x, src: s.src })); }
   };
   render();
 }

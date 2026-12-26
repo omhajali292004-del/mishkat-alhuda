@@ -3,6 +3,7 @@
 //  لا يُختار صوت أنثوي تلقائياً أبداً: يُعتمد صوت معروف أنه ذكوري، أو يختاره المستخدم.
 // =====================================================================
 import { store, local } from './util.js';
+import { gate, blobUrl, urlOf } from './packs.js';
 
 // ---------- الراوي المسجّل ----------
 // صوت عربي ذكوري عصبي (Supertonic 3) سُجّلت به شروح الموقع مسبقاً، فيسمعه الجميع بالجودة نفسها
@@ -13,6 +14,7 @@ export function keyOf(text) {
   for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b + c, 2654435761) >>> 0; b ^= b >>> 13; }
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
+const saved = new Map();   // تسجيلات محمّلة على الجهاز
 let bank = null; const player = typeof Audio !== 'undefined' ? new Audio() : null; if (player) player.preload = 'auto';
 export const ready = local('voice.json').then(d => { bank = new Set(d.keys); }).catch(() => { bank = new Set(); });
 export const hasRecorded = (text) => !!bank?.has(keyOf(text));
@@ -21,8 +23,8 @@ function playRecorded(text, onend) {
   const my = ++token; current = player;
   player.onended = () => { if (my === token) { current = null; onend?.(); } };
   player.onerror = () => { if (my === token) { current = null; if (!speakDevice(text, { onend })) onend?.(); } };
-  player.src = `assets/voice/${keyOf(text)}.mp3`; player.playbackRate = store.get('narratorRate', 1);
-  player.play().catch(e => { if (my === token && e.name === 'NotAllowedError') { current = null; onend?.(); } });
+  const f = `assets/voice/${keyOf(text)}.mp3`, go = (src) => { if (my !== token) return; player.src = src; player.playbackRate = store.get('narratorRate', 1); player.play().catch(e => { if (my === token && e.name === 'NotAllowedError') { current = null; onend?.(); } }); };
+  if (saved.has(f)) go(saved.get(f)); else blobUrl(f).then(b => { if (b) saved.set(f, b); go(b || urlOf(f)); });
   return true;
 }
 /** يقرأ الشرح: التسجيل إن وُجد، وإلا صوت الجهاز */
@@ -84,3 +86,13 @@ function speakDevice(text, { onend } = {}) {
   return true;
 }
 export function stop() { token++; current = null; if (player && !player.paused) player.pause(); if (synth()) speechSynthesis.cancel(); }
+
+/** يسأل مرة عن تحميل تسجيلات القسم. يعيد true إن حُمّلت أو اختار تشغيلها من النت، وfalse إن أغلق النافذة */
+export async function gateVoice(id, title, texts) {
+  await ready; const paths = [...new Set(texts.filter(hasRecorded).map(t => `assets/voice/${keyOf(t)}.mp3`))]; if (!paths.length) return true;
+  if (store.get('voiceNet', {})[id] && navigator.onLine) return true;
+  const r = await gate({ id: 'voice-' + id, title, paths, alt: 'شغّله من النت', note: 'حمّله ليعمل بدون نت، أو شغّله مباشرة من النت.' });
+  if (r === 'alt') { store.set('voiceNet', { ...store.get('voiceNet', {}), [id]: 1 }); return true; }
+  if (r) await Promise.all(paths.map(async p => { if (!saved.has(p)) { const b = await blobUrl(p); if (b) saved.set(p, b); } }));
+  return r;
+}

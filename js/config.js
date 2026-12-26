@@ -4,23 +4,22 @@
 // =====================================================================
 
 export const CONFIG = {
-  version: '1.0.0',
+  version: '2.0.0',
+  // عنوان الموقع: يجلب منه التطبيقُ الملفات الثقيلة، ويُبنى منه رابط المشاركة
+  site: 'https://omhajali292004-del.github.io/mishkat-alhuda/',
+  // رقم واتساب استقبال البلاغات (ظاهر للمستخدمين)
+  whatsapp: '966503921798',
 
-  // خطوط مصحف المدينة (QCF4 – مجمع الملك فهد 1441هـ) تُحمَّل من CDN ولا تُعاد استضافتها
-  // احتراماً لترخيص الخطوط (الاستخدام لعرض القرآن فقط).
-  mushafFontBase: 'https://cdn.jsdelivr.net/npm/quran-qcf4@1.1.0/fonts-woff2/',
-  // خط الرسم العثماني (حفص) لعرض النصوص خارج صفحات المصحف
+  // خط حفص العثماني الأقدم: خيار في الإعدادات للنصوص خارج صفحات المصحف
   hafsFontUrl: 'https://cdn.jsdelivr.net/npm/kfgqpc-uthmanic-script-hafs-regular@1.0.0/arabic.otf',
 
-  // ترجمات معاني القرآن (+400 ترجمة بأكثر من 90 لغة)
-  translationBase: 'https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/',
   // التفاسير وأسباب النزول وترجمات المختصر في التفسير
   tafsirBase: 'https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/',
 
   // التلاوات: مستوى الآية من EveryAyah، ومستوى السورة من MP3Quran
   everyAyahBase: 'https://everyayah.com/data/',
-  mp3QuranApi: 'https://mp3quran.net/api/v3/reciters?language=ar',
-  mp3QuranTiming: 'https://mp3quran.net/api/v3/ayat_timing',
+  mp3QuranApi: 'https://www.mp3quran.net/api/v3/reciters?language=ar',
+  mp3QuranTiming: 'https://www.mp3quran.net/api/v3/ayat_timing',
 
   // القرّاء المطلوبون تحديداً
   reciters: [
@@ -30,15 +29,15 @@ export const CONFIG = {
     // القرافي غير متاح آية آية في EveryAyah؛ نستعمل ملف السورة من MP3Quran مع توقيتات الآيات (read=10914)
     { id: 'qarafi',   name: 'عبد الله القرافي',        en: 'Abdullah Al-Qarafi',      ayah: null, match: ['القرافي'],
       timed: { server: 'https://cdn.mp3quran.net/audio/abdullah-qarafi/r1/', read: 10914 } },
-    { id: 'hudhaifi', name: 'علي بن عبد الرحمن الحذيفي', en: 'Ali Al-Hudhaifi',        ayah: 'Hudhaify_128kbps',          match: ['الحذيفي'] },
+    { id: 'hudhaifi', name: 'علي بن عبد الرحمن الحذيفي', en: 'Ali Al-Hudhaifi',        ayah: 'Hudhaify_128kbps',          match: ['علي بن عبدالرحمن الحذيفي'] },
+    // ملف السورة مع توقيتات الآيات (read=205)؛ وأربع سور لم تُنشر بصوته بعد
+    { id: 'hudhaifi_a', name: 'أحمد بن علي الحذيفي',  en: 'Ahmad Al-Hudhaifi',       ayah: null, match: ['أحمد الحذيفي'], miss: [33, 37, 40, 46],
+      timed: { server: 'https://cdn.mp3quran.net/audio/ahmad-hudhaifi/r1/', read: 205 } },
     // قرّاء إضافيون ذُكروا مع الخيارات في المتطلبات
     { id: 'husary',   name: 'محمود خليل الحصري',       en: 'Al-Husary',               ayah: 'Husary_128kbps',            match: ['الحصري'] },
+    { id: 'husary_m', name: 'الحصري (المصحف المعلّم)',  en: 'Al-Husary (Muallim)',     ayah: 'Husary_Muallim_128kbps',    match: ['الحصري'], moshaf: /المعلم/ },
     { id: 'ajamy',    name: 'أحمد بن علي العجمي',      en: 'Ahmad Al-Ajamy',          ayah: 'ahmed_ibn_ali_al_ajamy_128kbps', match: ['العجمي'] },
   ],
-
-  // وكيل الفتاوى (Cloudflare Worker في مجلد worker/) — ضع رابط النشر هنا
-  fatwaProxy: '', // مثال: 'https://mishkat-fatwa.<account>.workers.dev'
-  binbazSite: 'https://binbaz.org.sa',
 
   // تسجيلات المتون بصوت الشيخ بدر التركي: ضع روابط MP3 المرخّصة لكل متن (أو اتركها فارغة)
   // الصيغة: { tuhfa: 'https://.../tuhfa.mp3', jazariyya: '...', shatibiyya: '...' }

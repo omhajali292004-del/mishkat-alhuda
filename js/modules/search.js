@@ -7,7 +7,8 @@
 // =====================================================================
 import { local, Q, store, $, $$, esc, arNum, normAr, debounce, toast, copy } from '../core/util.js';
 import { t } from '../core/i18n.js';
-import { shareCard } from './hadith.js';
+import { shareCard } from '../core/card.js';
+import { fetchPack, gate, has, mb, sizeOf } from '../core/packs.js';
 import { icon } from '../core/icons.js';
 
 // ذاكرة على مستوى الوحدة: لا يعاد تحميل الكتب أو تطبيعها عند العودة للصفحة
@@ -26,6 +27,7 @@ async function loadQuran() {
   return (CACHE.quran = { rows, meta });
 }
 
+const BOOK = (id) => `data/hadith/${id}.json`, small = (id) => id === 'nawawi' || id === 'qudsi';
 async function loadBook(b) {
   if (CACHE.books[b.id]) return CACHE.books[b.id];
   let rows;
@@ -33,7 +35,7 @@ async function loadBook(b) {
     const d = await local('hadith/nawawi.json');
     rows = d.map(h => ({ num: h.n, txt: h.ar, g: 'صحيح أو حسن (بحسب تخريج النووي)', n: normAr(h.ar) }));
   } else {
-    const d = await local(`hadith/${b.id}.json`);
+    const d = await (await fetchPack(BOOK(b.id))).json();
     rows = d.map(([num, txt, g]) => ({ num, txt, g: g || '', n: normAr(txt) }));
     // نفرّغ المصفوفة الأصلية ليجمعها المتصفح
     d.length = 0;
@@ -65,7 +67,7 @@ function highlight(text, re) {
 
 export async function mount(view) {
   const index = (await local('hadith/index.json'));
-  const st = Object.assign({ scope: 'all', books: index.map(b => b.id), q: '' }, store.get('search', {}));
+  const st = Object.assign({ scope: 'all', books: ['nawawi', 'qudsi'], q: '' }, store.get('search', {}));
   const save = () => store.set('search', st);
   const totalH = index.reduce((a, b) => a + b.count, 0);
 
@@ -83,16 +85,12 @@ export async function mount(view) {
         <button class="chip" data-sc="hadith">الأحاديث</button>
       </div>
       <span class="spacer"></span>
-      <details class="sbooks"><summary class="btn sm">كتب الحديث (<span id="sBooksN"></span>)</summary>
-        <div class="sbooks-list">${index.map(b => `<label><input type="checkbox" value="${b.id}" ${st.books.includes(b.id) ? 'checked' : ''}> ${esc(b.name)} <small class="muted">${arNum(b.count)}</small></label>`).join('')}
-          <div class="row"><button class="btn sm" id="sAll">تحديد الكل</button><button class="btn sm" id="sNone">إلغاء الكل</button></div>
-          <p class="small muted">تحميل الكتب الكبيرة يتم مرة واحدة ثم تُحفظ للاستخدام دون اتصال.</p>
-        </div>
-      </details>
+
       <a class="btn sm ghost" href="#hadith"><span>الأربعون النووية وبطاقات المشاركة</span>${icon('next')}</a>
     </div>
     <div class="sprog" id="sProg" hidden><div class="meter"><i id="sProgBar"></i></div><span class="small muted" id="sProgTxt"></span></div>
   </div>
+  <section class="sbk" id="sBk" aria-label="كتب الحديث"></section>
   <div class="row" id="sSummary" style="margin:12px 2px"></div>
   <div id="sRes"></div>
   <div class="row" style="justify-content:center;margin:14px 0"><button class="btn" id="sMore" hidden>عرض المزيد</button></div>`;
@@ -102,10 +100,13 @@ export async function mount(view) {
 
   const syncUI = () => {
     $$('#sScope .chip').forEach(c => c.classList.toggle('on', c.dataset.sc === st.scope));
-    $('.sbooks').style.display = st.scope === 'quran' ? 'none' : '';
-    $('#sBooksN').textContent = arNum(st.books.length);
+    $('#sBk').hidden = st.scope === 'quran'; paintBooks();
   };
 
+  async function paintBooks() {
+    const H = await Promise.all(index.map(b => small(b.id) || has([BOOK(b.id)]))), Z = await Promise.all(index.map(b => sizeOf([BOOK(b.id)]))); const box = $('#sBk'); if (!box) return;
+    box.innerHTML = index.map((b, i) => { const on = H[i] && st.books.includes(b.id); return `<button data-b="${b.id}" class="${on ? 'on' : H[i] ? '' : 'dl'}" aria-pressed="${on}"><b>${esc(b.name.replace(/^(صحيح|سنن|جامع|موطأ) /, '').replace('الأحاديث القدسية الأربعون', 'القدسية').replace('الأربعون النووية', 'النووية'))}</b><small>${H[i] ? `${arNum(b.count)} حديث` : `${icon('download')} ${mb(Z[i])}`}</small></button>`; }).join('');
+  }
   function card(r) {
     if (r.kind === 'q') {
       const sname = CACHE.quran.meta.surahs[r.s - 1].ar;
@@ -159,7 +160,8 @@ export async function mount(view) {
       summary(false);
     }
     if (st.scope !== 'quran') {
-      const books = index.filter(b => st.books.includes(b.id));
+      const books = []; for (const b of index) if (st.books.includes(b.id) && (small(b.id) || await has([BOOK(b.id)]))) books.push(b);
+      if (my !== token) return;
       const need = books.filter(b => !CACHE.books[b.id]);
       let k = 0;
       if (need.length) { $('#sProg').hidden = false; }
@@ -187,9 +189,10 @@ export async function mount(view) {
   $('#sQ').addEventListener('input', (e) => { st.q = e.target.value; save(); runSoon(); });
   $('#sQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
   $('#sScope').onclick = (e) => { const c = e.target.closest('[data-sc]'); if (!c) return; st.scope = c.dataset.sc; save(); syncUI(); run(); };
-  $('.sbooks-list').addEventListener('change', () => { st.books = $$('.sbooks-list input:checked').map(i => i.value); save(); syncUI(); run(); });
-  $('#sAll').onclick = () => { $$('.sbooks-list input').forEach(i => i.checked = true); $('.sbooks-list').dispatchEvent(new Event('change')); };
-  $('#sNone').onclick = () => { $$('.sbooks-list input').forEach(i => i.checked = false); $('.sbooks-list').dispatchEvent(new Event('change')); };
+  $('#sBk').onclick = async (e) => { const b = e.target.closest('[data-b]'); if (!b) return; const id = b.dataset.b, bk = index.find(x => x.id === id);
+    if (b.classList.contains('dl')) { const k = await gate({ id: 'hd-' + id, title: bk.name, paths: [BOOK(id)], note: 'يُحمَّل مرة واحدة، ثم تبحث فيه بدون نت.' }); if (k !== true) return; if (!st.books.includes(id)) st.books.push(id); }
+    else st.books = st.books.includes(id) ? st.books.filter(x => x !== id) : [...st.books, id];
+    save(); syncUI(); run(); };
   $('#sMore').onclick = renderMore;
   resEl.addEventListener('click', (e) => {
     const tr = e.target.closest('[data-try]');

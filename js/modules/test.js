@@ -7,7 +7,7 @@ import { Q, store, $, $$, esc, arNum, normAr, toast, clamp } from '../core/util.
 import { t } from '../core/i18n.js';
 import * as P from '../core/player.js';
 
-import { SR, createReciter, tick, unlockAudio } from '../core/recite.js';
+import { SR, noSR, createReciter, tick, unlockAudio } from '../core/recite.js';
 import { icon } from '../core/icons.js';
 
 export async function mount(view) {
@@ -64,7 +64,7 @@ export async function mount(view) {
   function renderSetup() {
     view.innerHTML = `
     <div class="page-head"><h1>${esc(t('test'))}</h1><p>حدّد نطاق الحفظ واتجاهه وعدد الأسئلة، ثم اقرأ بصوتك؛ يتابع النظام تلاوتك كلمةً كلمة وينبّهك عند الخطأ أو التوقف. طول كل سؤال قرابة نصف وجه.</p></div>
-    ${SR ? '' : `<div class="warn">متصفحك لا يدعم التعرّف على الكلام. استخدم Chrome أو Edge على الحاسوب أو Android للتقييم الآلي، أو تابع بوضع التسميع الذاتي (تسجيل صوتك ثم مقارنته بالنص).</div>`}
+    ${SR ? '' : `<div class="warn">${noSR}، أو تابع بوضع التسميع الذاتي (تسجيل صوتك ثم مقارنته بالنص).</div>`}
     <div class="grid two" style="margin-top:12px">
       <div class="card">
         <div class="field">نطاق الاختبار
@@ -191,7 +191,7 @@ export async function mount(view) {
         q.marks = marks; q.ptr = Math.max(q.ptr, ptr); paint(q);
       },
       onDone: () => { listening = false; clearInterval(stallTimer); finishQ(q); paint(q); $('#qMic')?.classList.remove('rec'); $('#qState') && ($('#qState').textContent = 'أحسنت — اكتمل المقطع'); if (cfg.autoNext) setTimeout(next, 1800); },
-      onState: (on, msg) => { if (msg && !on && /اسمح|اتصال/.test(msg)) toast(msg); },
+      onState: (on, msg) => { if (msg && !on && /اسمح|اتصال|الآيفون|خدمة/.test(msg)) toast(msg, 6000); },
     });
     listening = true;
     $('#qMic').classList.add('rec'); $('#qState').textContent = 'أستمع… اتلُ الآن';

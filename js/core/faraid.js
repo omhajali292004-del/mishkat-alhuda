@@ -44,11 +44,11 @@ const ASABA_ORDER = ['son', 'ss', 'father', 'gf', 'fb', 'pb', 'fbs', 'pbs', 'fu'
 
 /**
  * @param {object} c أعداد الورثة {husband:1, wife:2, son:1, ...}
- * @param {object} opt { gfMode: 'exclude' | 'share' }  الجد يحجب الإخوة (اختيار ابن باز وابن عثيمين) أو يقاسمهم (الجمهور والمذاهب الثلاثة)
+ * @param {object} opt { gfMode: 'share' | 'exclude' }  المذهب (زاد المستقنع): الجد يقاسم الإخوة بالأحظّ، وهو المعمول به في الموقع
  * @returns {{ rows, base, notes, awl, radd, unallocated }}
  */
 export function solve(c0, opt = {}) {
-  const gfMode = opt.gfMode || 'exclude';
+  const gfMode = opt.gfMode || 'share';
   const c = {}; for (const [k] of HEIRS) c[k] = Math.max(0, Math.floor(+c0[k] || 0));
   const notes = [], blocked = {}, share = {}, basis = {};
   const has = (k) => c[k] > 0;
@@ -171,7 +171,7 @@ export function solve(c0, opt = {}) {
       share.gf = (fard.gf || ZERO).add(g); delete fard.gf;
       basis.gf = `الأحظّ له: ${best[0]}`;
       rest = rest.sub(g);
-      notes.push(`الجد مع الإخوة (قول الجمهور): يأخذ الأحظ من ${options.map(o => o[0]).join(' / ')}، والمختار له: ${best[0]}.`);
+      notes.push(`الجد مع الإخوة: يأخذ الأحظ من ${options.map(o => o[0]).join(' / ')}، والمختار له: ${best[0]}.`);
       // توزيع نصيب الإخوة
       const sibShare = rest;
       if (c.fb) splitAsaba(sibShare, { fb: [c.fb, 2], fs: [c.fs, 1] }, 'تعصيباً مع الجد (الإخوة لأب عُدّوا على الجد ثم سقطوا)');
@@ -222,10 +222,10 @@ export function solve(c0, opt = {}) {
       const base = sum(elig.map(k => fard[k]));
       const total = rest.add(base);
       elig.forEach(k => { fard[k] = fard[k].mul(total).div(base); basis[k] += ' + الردّ'; });
-      notes.push('الردّ: بقي فائض بلا عاصب فرُدّ على أصحاب الفروض بنسبة فروضهم، ولا يُرد على الزوجين (مذهب الحنابلة والجمهور).');
+      notes.push('الردّ: بقي فائض بلا عاصب فرُدّ على أصحاب الفروض بنسبة فروضهم، ولا يُرد على الزوجين في المذهب.');
     } else {
       unallocated = rest;
-      notes.push('بقي فائض لا عاصب له ولا صاحب فرض يُرد عليه: يُعطى لذوي الأرحام إن وُجدوا (كالخال والعمة وأولاد البنات)، وعند عدمهم يُرد على الزوج/الزوجة عند بعض أهل العلم أو يكون لبيت المال. هذه الحالة تحتاج إلى مراجعة المحكمة أو أهل العلم.');
+      notes.push('بقي فائض لا عاصب له ولا صاحب فرض يُرد عليه: يُعطى لذوي الأرحام إن وُجدوا (كالخال والعمة وأولاد البنات)، وعند عدمهم يكون لبيت المال. هذه الحالة تحتاج إلى مراجعة المحكمة أو أهل العلم.');
     }
   }
   return finish({ ...fard, ...mergeShares() }, basis, { awl, radd, unallocated });

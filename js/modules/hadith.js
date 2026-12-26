@@ -2,6 +2,7 @@
 //  المكتبة الحديثية المختصرة — الأربعون النووية بالتخريج والترجمة
 //  مع شرح مبسّط، وبطاقات دعوية أنيقة قابلة للمشاركة (PNG).
 // =====================================================================
+import { shareCard } from '../core/card.js';
 import { local, $, $$, esc, arNum, modal, copy, toast, normAr, debounce } from '../core/util.js';
 import { t, lang } from '../core/i18n.js';
 import { icon } from '../core/icons.js';
@@ -86,57 +87,4 @@ export async function mount(view) {
 }
 
 // ---------- مولّد البطاقات الدعوية ----------
-export async function shareCard({ text, src, quran = false }) {
-  const S = 1080;
-  const cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const g = cv.getContext('2d');
-  const css = getComputedStyle(document.documentElement);
-  const hero = css.getPropertyValue('--hero').trim() || '#0c3b2e';
-  const accent = css.getPropertyValue('--accent').trim() || '#c9a227';
-  g.fillStyle = hero; g.fillRect(0, 0, S, S);
-  // زخرفة هندسية
-  g.globalAlpha = .12; g.strokeStyle = '#fff'; g.lineWidth = 1.4;
-  for (let y = 0; y < S + 90; y += 90) for (let x = 0; x < S + 90; x += 90) {
-    g.beginPath();
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 20 : 45; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
-    g.closePath(); g.stroke();
-  }
-  g.globalAlpha = 1;
-  g.strokeStyle = accent; g.lineWidth = 6; g.strokeRect(40, 40, S - 80, S - 80);
-  g.lineWidth = 2; g.strokeRect(58, 58, S - 116, S - 116);
-  const qf = quran ? "'Amiri Quran', 'Amiri', serif" : "'Amiri', serif";
-  await document.fonts.load(`48px ${qf}`).catch(() => {});
-  g.fillStyle = '#fff'; g.textAlign = 'center'; g.direction = 'rtl';
-  // التفاف الأسطر
-  let size = 58, lines;
-  do {
-    g.font = `${size}px ${qf}`;
-    lines = []; let cur = '';
-    for (const w of text.split(/\s+/)) {
-      const test = cur ? cur + ' ' + w : w;
-      if (g.measureText(test).width > S - 220 && cur) { lines.push(cur); cur = w; } else cur = test;
-    }
-    if (cur) lines.push(cur);
-    size -= 3;
-  } while (lines.length * size * 1.9 > S - 380 && size > 26);
-  const lh = (size + 3) * 1.9;
-  let y = S / 2 - (lines.length * lh) / 2 + lh * 0.6;
-  lines.forEach(l => { g.fillText(l, S / 2, y); y += lh; });
-  g.fillStyle = accent; g.font = `34px 'El Messiri', 'Tajawal', sans-serif`;
-  g.fillText(src, S / 2, S - 150);
-  g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `30px 'Amiri', serif`;
-  g.fillText('مشكاة الهدى', S / 2, S - 95);
-  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-  const url = URL.createObjectURL(blob);
-  const m = modal('بطاقة دعوية', `<img src="${url}" alt="بطاقة" style="width:100%;border-radius:14px">
-    <div class="row" style="margin-top:12px"><a class="btn primary" href="${url}" download="mishkat-card.png">${icon('download')}<span>${esc(t('download'))}</span></a>
-    <button class="btn" id="shBtn">مشاركة</button><button class="btn" id="cpBtn">نسخ النص</button></div>`);
-  $('#cpBtn', m.el).onclick = () => copy(`${text}\n— ${src}`);
-  $('#shBtn', m.el).onclick = async () => {
-    try {
-      const file = new File([blob], 'mishkat-card.png', { type: 'image/png' });
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text: src });
-      else { await navigator.share?.({ text: `${text}\n— ${src}` }); }
-    } catch { toast('المشاركة غير متاحة — استخدم زر التحميل'); }
-  };
-}
+export { shareCard } from '../core/card.js';

@@ -5,21 +5,21 @@
 
 export const LANGS = [
   // code, native name, dir, Quran translation edition (fawazahmed0), tafsir translation (spa5k)
-  { code: 'ar', name: 'العربية',     dir: 'rtl', qt: null,                         tf: null },
-  { code: 'en', name: 'English',     dir: 'ltr', qt: 'eng-ummmuhammad',            tf: 'en-tafsir-al-mukhtasar' },
-  { code: 'fr', name: 'Français',    dir: 'ltr', qt: 'fra-muhammadhamidul',        tf: 'french-mokhtasar' },
-  { code: 'es', name: 'Español',     dir: 'ltr', qt: 'spa-muhammadisagarc',        tf: null },
-  { code: 'tr', name: 'Türkçe',      dir: 'ltr', qt: 'tur-diyanetisleri',          tf: 'turkish-mokhtasar' },
-  { code: 'ur', name: 'اردو',        dir: 'rtl', qt: 'urd-fatehmuhammadja',        tf: 'ur-tafsir-as-saadi-urdu' },
-  { code: 'id', name: 'Indonesia',   dir: 'ltr', qt: 'ind-indonesianislam',        tf: 'indonesian-mokhtasar' },
-  { code: 'ms', name: 'Melayu',      dir: 'ltr', qt: 'msa-abdullahmuhamma',       tf: null },
-  { code: 'fa', name: 'فارسی',       dir: 'rtl', qt: 'fas-hussainansarian',        tf: 'persian-mokhtasar' },
-  { code: 'ru', name: 'Русский',     dir: 'ltr', qt: 'rus-elmirkuliev',            tf: 'russian-mokhtasar' },
-  { code: 'bn', name: 'বাংলা',        dir: 'ltr', qt: 'ben-muhiuddinkhan',          tf: 'bengali-mokhtasar' },
-  { code: 'ha', name: 'Hausa',       dir: 'ltr', qt: 'hau-abubakarmahmoud',      tf: null },
-  { code: 'sw', name: 'Kiswahili',   dir: 'ltr', qt: 'swa-alimuhsinalbarw',      tf: null },
-  { code: 'de', name: 'Deutsch',     dir: 'ltr', qt: 'deu-frankbubenheima',       tf: null },
-  { code: 'pt', name: 'Português',   dir: 'ltr', qt: 'por-samirelhayek',           tf: null },
+  { code: 'ar', name: 'العربية',     dir: 'rtl', tf: null },
+  { code: 'en', name: 'English',     dir: 'ltr', tf: 'en-tafsir-al-mukhtasar' },
+  { code: 'fr', name: 'Français',    dir: 'ltr', tf: 'french-mokhtasar' },
+  { code: 'es', name: 'Español',     dir: 'ltr', tf: null },
+  { code: 'tr', name: 'Türkçe',      dir: 'ltr', tf: 'turkish-mokhtasar' },
+  { code: 'ur', name: 'اردو',        dir: 'rtl', tf: 'ur-tafsir-as-saadi-urdu' },
+  { code: 'id', name: 'Indonesia',   dir: 'ltr', tf: 'indonesian-mokhtasar' },
+  { code: 'ms', name: 'Melayu',      dir: 'ltr', tf: null },
+  { code: 'fa', name: 'فارسی',       dir: 'rtl', tf: 'persian-mokhtasar' },
+  { code: 'ru', name: 'Русский',     dir: 'ltr', tf: 'russian-mokhtasar' },
+  { code: 'bn', name: 'বাংলা',        dir: 'ltr', tf: 'bengali-mokhtasar' },
+  { code: 'ha', name: 'Hausa',       dir: 'ltr', tf: null },
+  { code: 'sw', name: 'Kiswahili',   dir: 'ltr', tf: null },
+  { code: 'de', name: 'Deutsch',     dir: 'ltr', tf: null },
+  { code: 'pt', name: 'Português',   dir: 'ltr', tf: null },
 ];
 
 const KEYS = [
@@ -49,7 +49,7 @@ const VALUES = {
     'Juz', 'Ayah', 'Tafsir', 'Translation', 'Reasons of revelation', 'Reciter', 'Repeat', 'From', 'To', 'Download',
     'Focus mode', 'Supplication of the day', 'Source', 'Start', 'Score', 'Questions', 'Next prayer', 'Fajr', 'Sunrise', 'Dhuhr',
     'Asr', 'Maghrib', 'Isha', 'City', 'Use my location', 'Calculation method', 'Qibla direction', 'Count', 'Done', 'Today',
-    'Progress', 'Detailed religious content is in Arabic', 'Explore', 'More'],
+    'Progress', 'The buttons are in English. The content of this section is still in Arabic, and its translation is coming.', 'Explore', 'More'],
   fr: ['Mishkat Al-Huda', 'Une plateforme islamique fiable pour le Coran, la Sunna et l’adoration', 'Accueil', 'Le Saint Coran', 'Textes classiques', 'La prière', 'Omra et Hajj', 'Simulation 3D', 'Horaires de prière', 'Direction de la Qibla',
     'Test de mémorisation', 'Fatwas', 'Invocations', 'Calcul de la Zakat', 'Bibliothèque de hadiths', 'Plan de lecture', 'Paramètres', 'Langue', 'Police de l’interface', 'Police du texte coranique',
     'Thème', 'Jour', 'Nuit chaude', 'Émeraude', 'Or patrimonial', 'Personnalisé', 'Couleur principale', 'Couleur d’accent', 'Arrière-plan', 'Réinitialiser',
@@ -170,8 +170,6 @@ const EXTRA = {
     fa: 'تسبیح', ru: 'Тасбих', bn: 'তাসবিহ', ha: 'Carbi', sw: 'Tasbihi', de: 'Tasbih-Zähler', pt: 'Contador de tasbih' },
   mirath: { ar: 'حاسبة المواريث', en: 'Inheritance calculator', fr: 'Calcul de l’héritage', es: 'Calculadora de herencia', tr: 'Miras hesaplayıcı', ur: 'وراثت کیلکولیٹر', id: 'Kalkulator waris', ms: 'Kalkulator faraid',
     fa: 'محاسبه ارث', ru: 'Калькулятор наследства', bn: 'উত্তরাধিকার ক্যালকুলেটর', ha: 'Lissafin gado', sw: 'Kikokotoo cha mirathi', de: 'Erbrechner', pt: 'Calculadora de herança' },
-  qmap: { ar: 'العلاقات القرآنية', en: 'Quran relations map', fr: 'Carte des relations coraniques', es: 'Mapa de relaciones coránicas', tr: 'Kur’an ilişki haritası', ur: 'قرآنی روابط', id: 'Peta relasi Al-Qur’an', ms: 'Peta hubungan al-Quran',
-    fa: 'نقشه روابط قرآنی', ru: 'Карта связей Корана', bn: 'কুরআনের সম্পর্ক মানচিত্র', ha: 'Taswirar alakar Kur’ani', sw: 'Ramani ya mahusiano ya Qur’ani', de: 'Koran-Beziehungskarte', pt: 'Mapa de relações do Alcorão' },
   atlas: { ar: 'الموسوعة التاريخية', en: 'Historical atlas', fr: 'Atlas historique', es: 'Atlas histórico', tr: 'Tarih atlası', ur: 'تاریخی اطلس', id: 'Atlas sejarah', ms: 'Atlas sejarah',
     fa: 'اطلس تاریخی', ru: 'Исторический атлас', bn: 'ঐতিহাসিক অ্যাটলাস', ha: 'Taswirar tarihi', sw: 'Atlasi ya kihistoria', de: 'Historischer Atlas', pt: 'Atlas histórico' },
   tajweed: { ar: 'دورة التجويد', en: 'Tajweed course', fr: 'Cours de tajwid', es: 'Curso de tayuid', tr: 'Tecvid dersi', ur: 'تجوید کورس', id: 'Kursus tajwid', ms: 'Kursus tajwid',
@@ -180,11 +178,18 @@ const EXTRA = {
     fa: 'توشه روزانه', ru: 'Дневной запас', bn: 'দৈনিক পাথেয়', ha: 'Guzurin yau', sw: 'Akiba ya kila siku', de: 'Tagesvorrat', pt: 'Provisão diária' },
   ayyam: { ar: 'ذاكرة الأيام', en: 'Days remembered', fr: 'Mémoire des jours', es: 'Memoria de los días', tr: 'Günlerin hafızası', ur: 'یادِ ایام', id: 'Kenangan hari', ms: 'Ingatan hari',
     fa: 'یاد روزها', ru: 'Память дней', bn: 'দিনের স্মৃতি', ha: 'Tunawa da ranaku', sw: 'Kumbukumbu za siku', de: 'Gedächtnis der Tage', pt: 'Memória dos dias' },
+  rafiq: { ar: 'رفيق العمرة', en: 'Umrah companion', fr: 'Compagnon de Omra', es: 'Compañero de Umrah', tr: 'Umre yoldaşı' },
+  kids: { ar: 'الأطفال', en: 'Kids', fr: 'Enfants', es: 'Niños', tr: 'Çocuklar' },
 };
 for (const [k, tr] of Object.entries(EXTRA)) for (const code of Object.keys(dict)) dict[code][k] = tr[code] ?? tr.en;
 
 export const t = (key) => dict[current]?.[key] ?? dict.en[key] ?? key;
 export const lang = () => current;
+/** اللغات المكتملة وحدها تظهر للاختيار، والبقية تُضاف بعد اكتمال قاموسها في js/lang */
+export const READY = LANGS.filter(l => ['ar', 'en'].includes(l.code));
+/** لغة الجوال إن كانت متوفرة، وإلا فالإنجليزية */
+export const phoneLang = () => { const c = String(navigator.languages?.[0] || navigator.language || 'ar').slice(0, 2).toLowerCase(); return READY.some(l => l.code === c) ? c : 'en'; };
+export const uiLoc = (l) => current === 'ar' ? l : current;
 export const langInfo = (code = current) => LANGS.find(l => l.code === code) || LANGS[0];
 
 export function setLang(code) {

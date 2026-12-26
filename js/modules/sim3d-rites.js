@@ -65,7 +65,7 @@ export function tawaf({ me, ps, P, walkCycle, stone, yamani, ramal = true, R = 1
   return S;
 }
 
-export function sai({ me, ps, P, walkCycle, MX, SAFA, MARWA, G1, G2, height = () => 0 }) {
+export function sai({ me, ps, P, walkCycle, MX, SAFA, MARWA, G1, G2, height = () => 0, hurry = true }) {
   const M = mover({ me, ps, P, walkCycle }), pos = me.root.position, LANE = 4.2;
   let lap = 1, z = SAFA, st = 0, t = 0, entered = false, x = MX;
   const place = () => pos.set(x, height(z), z);
@@ -85,7 +85,7 @@ export function sai({ me, ps, P, walkCycle, MX, SAFA, MARWA, G1, G2, height = ()
       if (t >= dur) { t = 0; st++; entered = false; }
       S.phase = 'hill';
     } else {
-      const green = z < G1 && z > G2, style = green ? 'hurry' : 'walk';
+      const green = z < G1 && z > G2, style = green && hurry ? 'hurry' : 'walk';
       const left = Math.abs(end - z), d = M.walk(dt, Math.min(SPEED[style], .35 + left * .7), style);
       z += dir * d;
       const tx = MX + (go ? -LANE : LANE) * Math.min(1, left / 14), dx = (tx - x) * damp(dt, 1.1); x += dx;

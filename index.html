@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>مشكاة الهدى | Mishkat Al-Huda</title>
-<meta name="description" content="منصة إسلامية شاملة: المصحف الشريف بطبعة مجمع الملك فهد مع التفسير والترجمات والتلاوات، المتون العلمية، صفة الصلاة والعمرة والحج مع محاكاة ثلاثية الأبعاد، مواقيت الصلاة والقبلة، اختبار الحفظ الصوتي، الفتاوى، الأذكار، الزكاة والختمة.">
+<meta name="description" content="منصة إسلامية شاملة: المصحف الشريف بطبعة مجمع الملك فهد مع التفسير والترجمات والتلاوات، المتون العلمية، صفة الصلاة والعمرة والحج مع محاكاة ثلاثية الأبعاد، مواقيت الصلاة والقبلة، اختبار الحفظ الصوتي، الأذكار، الزكاة والختمة.">
 <meta name="theme-color" content="#0b0d0c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-title" content="مشكاة الهدى">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="preload" href="assets/fonts/thuluth.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/main.css">
 <link rel="stylesheet" href="css/grand.css">
@@ -40,6 +42,7 @@
 <main id="view" tabindex="-1">
   <div class="boot"><svg viewBox="0 0 48 48" class="lamp big"><use href="#i-lamp"/></svg><p>مشكاة الهدى…</p></div>
 </main>
+<footer class="rep" id="repFoot" hidden><button id="repBtn">وجدت خطأ في هذه الصفحة؟ <b>بلّغنا</b></button></footer>
 
 <!-- لوحة الإعدادات السريعة -->
 <aside class="settings" id="settings" aria-hidden="true" aria-label="الإعدادات"></aside>
@@ -51,12 +54,10 @@
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <symbol id="i-lamp" viewBox="0 0 48 48">
-      <path d="M24 3c3 4 3 7 0 10-3-3-3-6 0-10z" fill="var(--accent)"/>
-      <path d="M12 20h24l-3 14H15z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
-      <path d="M17 20c0-4 3-7 7-7s7 3 7 7" fill="none" stroke="currentColor" stroke-width="2.4"/>
-      <path d="M9 38h30M14 44h20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-      <circle cx="24" cy="27" r="3.4" fill="var(--accent)"/>
+    <symbol id="i-lamp" viewBox="46 34 420 446">
+      <path d="M122 446V236C122 168 186 122 256 66C326 122 390 168 390 236V446M96 446H416" fill="none" stroke="currentColor" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M256 104V168M256 168L206 212M256 168L306 212" fill="none" stroke="var(--lamp, var(--accent))" stroke-width="12"/>
+      <path d="M196 214H316C311 243 299 259 291 272C320 281 339 301 339 327C339 356 314 375 289 383L303 408H209L223 383C198 375 173 356 173 327C173 301 192 281 221 272C213 259 201 243 196 214Z" fill="var(--lamp, var(--accent))"/>
     </symbol>
     <pattern id="girih" width="60" height="60" patternUnits="userSpaceOnUse">
       <path d="M30 0l8.8 21.2L60 30l-21.2 8.8L30 60l-8.8-21.2L0 30l21.2-8.8z" fill="none" stroke="currentColor" stroke-width="1"/>

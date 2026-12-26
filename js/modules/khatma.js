@@ -1,14 +1,15 @@
 // =====================================================================
 //  مخطط وعدّاد الختمة اليومي — ورد التلاوة + جدول المراجعة للحفاظ
 // =====================================================================
-import { Q, store, $, $$, esc, arNum, todayKey, toast } from '../core/util.js';
+import { uiLoc } from '../core/i18n.js';
+import { tr } from '../core/tr.js';
+import { Q, store, $, $$, esc, arNum, todayKey, toast, SURAHS } from '../core/util.js';
 import { t } from '../core/i18n.js';
 import { icon } from '../core/icons.js';
 
 const PRESETS = [[30, 'شهر', 'جزء كل يوم'], [60, 'شهران', 'نصف جزء كل يوم'], [15, '١٥ يوماً', 'جزآن كل يوم'], [10, '١٠ أيام', 'ثلاثة أجزاء كل يوم'], [7, 'أسبوع', 'تحزيب السلف'], [120, 'أربعة أشهر', 'خمس صفحات كل يوم']];
 const PRAY = ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'];
 const dayDiff = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 86400000);
-const plain = (x) => x.replace(/[\u064B-\u0652\u0670]/g, '');
 const pagesN = (n) => n === 1 ? 'صفحة' : n === 2 ? 'صفحتان' : `${arNum(n)} ${n <= 10 ? 'صفحات' : 'صفحة'}`;
 const span = (a, b) => a === b ? `ص ${arNum(a)}` : `ص ${arNum(a)} إلى ${arNum(b)}`;
 
@@ -32,12 +33,17 @@ export function summary() {
   const idx = Math.min(p.days - 1, Math.max(0, dayDiff(p.date, todayKey()))), s = schedule(p)[idx];
   return { title: `${arNum(Math.round(readPages(p).size / totalOf(p) * 100))}%`, sub: `ورد اليوم: ص ${arNum(s.from)}–${arNum(s.to)}` };
 }
+/** ورد الختمة لليوم: يستعمله المصحف والرئيسية */
+export function wirdToday() { const p = store.get('khatma'); if (!p) return null; const i = Math.min(p.days - 1, Math.max(0, dayDiff(p.date, todayKey()))), s = schedule(p)[i]; return { i, from: s.from, to: s.to, done: !!p.done[i], pct: Math.min(100, Math.round(readPages(p).size / totalOf(p) * 100)) }; }
+/** أوراد الأيام القادمة لتنبيهات الجوال: { days: { '2026-12-23': [من، إلى] }, done } */
+export function wirdAhead(n) { const p = store.get('khatma'), days = {}; if (!p) return { days, done: false }; const S = schedule(p), i0 = dayDiff(p.date, todayKey()), x = new Date(); x.setHours(12, 0, 0, 0); for (let k = 0; k < n; k++) { const d = S[i0 + k]; if (d && !p.done[i0 + k]) days[todayKey(x)] = [d.from, d.to]; x.setDate(x.getDate() + 1); } return { days, done: !!p.done[i0] }; }
+export function markWird(i) { const p = store.get('khatma'); if (p) { p.done[i] = Date.now(); store.set('khatma', p); } }
 const ring = (pct, inner) => `<div class="kh-ring" role="img" aria-label="${arNum(pct)}٪"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="v" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${pct} 100"/></svg><div>${inner}</div></div>`;
 
 export async function mount(view) {
   const [meta, pages] = await Promise.all([Q.meta(), Q.pages()]);
-  const surahOfPage = (pg) => { const w = pages[pg - 1].l.flatMap(l => l[1]).find(x => x[0] === 0); return plain(meta.surahs[w[2] - 1].ar); };
-  const surahEnd = (pg) => { const L = pages[pg - 1].l.flatMap(l => l[1]).filter(x => x[0] === 0); return plain(meta.surahs[L[L.length - 1][2] - 1].ar); };
+  const surahOfPage = (pg) => { const w = pages[pg - 1].l.flatMap(l => l[1]).find(x => x[0] === 0); return SURAHS[w[2] - 1]; };
+  const surahEnd = (pg) => { const L = pages[pg - 1].l.flatMap(l => l[1]).filter(x => x[0] === 0); return SURAHS[L[L.length - 1][2] - 1]; };
   const juzPg = (j) => [meta.juz[j - 1][2], j === 30 ? 604 : meta.juz[j][2] - 1];
   let plan = store.get('khatma'), tab = 'plan', openDay = null;
   let rev = store.get('review', { newPerDay: 1, reviewJuz: 1, memorizedTo: 30, dir: 'fromNas', log: {} });
@@ -74,7 +80,7 @@ export async function mount(view) {
     const sch = schedule(plan), raw = dayDiff(plan.date, todayKey()), today = Math.max(0, Math.min(plan.days - 1, raw)), over = raw >= plan.days, R = readPages(plan, sch), tot = totalOf(plan), pct = Math.min(100, Math.round(R.size / tot * 100)), fin = R.size >= tot;
     const missed = sch.map((d, i) => i).filter(i => i < Math.min(raw, plan.days) && !plan.done[i]);
     let streak = 0; for (let i = plan.done[today] ? today : today - 1; i >= 0 && plan.done[i]; i--) streak++;
-    const k = openDay ?? today, d = sch[k], isT = k === today, dt = (i) => { const x = new Date(plan.date + 'T12:00'); x.setDate(x.getDate() + i); return x; }, fmt = (x, o) => x.toLocaleDateString('ar-SA-u-ca-islamic-umalqura', o || { weekday: 'long', day: 'numeric', month: 'long' });
+    const k = openDay ?? today, d = sch[k], isT = k === today, dt = (i) => { const x = new Date(plan.date + 'T12:00'); x.setDate(x.getDate() + i); return x; }, fmt = (x, o) => x.toLocaleDateString(uiLoc('ar-SA-u-ca-islamic-umalqura'), o || { weekday: 'long', day: 'numeric', month: 'long' });
     const n = d.to - d.from + 1, parts = n >= 5 ? PRAY.map((p, i) => [p, d.from + Math.round(i * n / 5), d.from + Math.round((i + 1) * n / 5) - 1]) : null, sA = surahOfPage(d.from), sB = surahEnd(d.to);
     box.innerHTML = `
       <section class="kh-hero">
@@ -98,7 +104,7 @@ export async function mount(view) {
       else if (b.dataset.day) { openDay = +b.dataset.day === today ? null : +b.dataset.day; renderPlan(); scrollTo({ top: 0, behavior: 'smooth' }); }
       else if (b.id === 'kBack') { openDay = null; renderPlan(); }
       else if (b.id === 'kRe') { const f = sch[missed[0]].from, left = Math.max(1, plan.days - Math.max(0, raw)); plan = { days: Math.min(left, plan.end - f + 1), start: f, end: plan.end, date: todayKey(), done: {}, base: f > (plan.base ? plan.base[0] : plan.start) ? [plan.base ? plan.base[0] : plan.start, f - 1] : null }; openDay = null; store.set('khatma', plan); toast('وُزّع ما بقي على أيامك'); renderPlan(); scrollTo(0, 0); }
-      else if (b.id === 'kNew') { if (fin || confirm('تُحذف الختمة الحالية وتبدأ من جديد. هل أنت متأكد؟')) { plan = null; openDay = null; store.del('khatma'); renderPlan(); scrollTo(0, 0); } }
+      else if (b.id === 'kNew') { if (fin || confirm(tr('تُحذف الختمة الحالية وتبدأ من جديد. هل أنت متأكد؟'))) { plan = null; openDay = null; store.del('khatma'); renderPlan(); scrollTo(0, 0); } }
     };
   }
 
@@ -124,7 +130,7 @@ export async function mount(view) {
 
   function renderBm() {
     const box = $('#kBody'), bm = store.get('bookmarks', []);
-    box.innerHTML = bm.length ? `<div class="mt-grid" style="margin-top:4px">${bm.map((b, i) => `<div class="mt-row"><span class="mt-seal">${icon('bookmark')}</span><a class="mt-main" href="#mushaf-${b.s}:${b.a}"><b>${esc(plain(meta.surahs[b.s - 1].ar))}، الآية ${arNum(b.a)}</b><small>${esc(t('page'))} ${arNum(b.page)}</small></a><button class="btn sm ghost" data-del="${i}" aria-label="حذف العلامة">${icon('trash')}</button></div>`).join('')}</div>`
+    box.innerHTML = bm.length ? `<div class="mt-grid" style="margin-top:4px">${bm.map((b, i) => `<div class="mt-row"><span class="mt-seal">${icon('bookmark')}</span><a class="mt-main" href="#mushaf-${b.s}:${b.a}"><b>${esc(SURAHS[b.s - 1])}، الآية ${arNum(b.a)}</b><small>${esc(t('page'))} ${arNum(b.page)}</small></a><button class="btn sm ghost" data-del="${i}" aria-label="حذف العلامة">${icon('trash')}</button></div>`).join('')}</div>`
       : `<div class="empty">لا علامات بعد. اضغط «علامة» عند أي آية في المصحف فتجدها هنا.</div><p class="mr-c"><a class="btn primary" href="#mushaf">افتح المصحف</a></p>`;
     box.onclick = (e) => { const b = e.target.closest('[data-del]'); if (b) { bm.splice(+b.dataset.del, 1); store.set('bookmarks', bm); renderBm(); } };
   }

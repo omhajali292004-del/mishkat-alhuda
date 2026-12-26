@@ -9,7 +9,6 @@ export const I = {
   home: S('<path d="M4 11 12 4l8 7"/><path d="M6 9.5V20h4.5v-5h3v5H18V9.5"/>'),
   mushaf: S('<path d="M12 6.5C10 5 7.5 4.5 4 4.5v13c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2v-13c-3.5 0-6 .5-8 2z"/><path d="M12 6.5v13"/>'),
   khatma: S('<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 9.5h16M8.5 3v4M15.5 3v4"/><path d="m9 14.5 2 2 4-4"/>'),
-  qmap: S('<circle cx="12" cy="12" r="2.6"/><circle cx="5" cy="6" r="1.8"/><circle cx="19" cy="6" r="1.8"/><circle cx="5" cy="18" r="1.8"/><circle cx="19" cy="18" r="1.8"/><path d="m6.5 7.2 3.4 3M17.5 7.2l-3.4 3M6.5 16.8l3.4-3M17.5 16.8l-3.4-3"/>'),
   test: S('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>'),
   mutun: S('<path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7"/><path d="M7 4a2 2 0 0 0-2 2v1h4V6a2 2 0 0 0-2-2zM7 20a2 2 0 0 1-2-2v-1h4v1a2 2 0 0 1-2 2z"/><path d="M11 8.5h5M11 12h5M11 15.5h3"/>'),
   tajweed: S('<path d="M4 12h1.5M7.5 8v8M11 5v14M14.5 8.5v7M18 10.5v3M20.5 12h-.5"/>'),
@@ -23,12 +22,12 @@ export const I = {
   zad: S('<rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="m8 9 1.5 1.5L12 8M8 15l1.5 1.5L12 14M14 9.5h2.5M14 15.5h2.5"/>'),
   search: S('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
   hadith: S('<path d="M6 17h3l2-4V7H5v6h3zM14 17h3l2-4V7h-6v6h3z"/>'),
-  fatwa: S('<path d="M4 5.5h16v10H9l-5 4z"/><path d="M10 8.7a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6 1v.4M12 13.7v.1"/>'),
   zakat: S('<ellipse cx="12" cy="6.5" rx="7" ry="2.5"/><path d="M5 6.5v5c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-5M5 11.5v5c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-5"/>'),
   mirath: S('<path d="M12 4v16M7 20h10M5 7h14M12 4.5 12 7"/><path d="m5 7-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>'),
   atlas: S('<path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 18.5 10c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
   ayyam: S('<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/><path d="M17 3.5v3M15.5 5h3"/>'),
   // ---------- عام ----------
+  down: S('<path d="m6 9.5 6 6 6-6"/>'),
   menu: S('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   focus: S('<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/>'),
   settings: S('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>'),
@@ -36,10 +35,11 @@ export const I = {
   check: S('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   checkCircle: S('<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/>'),
   circle: S('<circle cx="12" cy="12" r="7.5"/>'),
-  next: S('<path d="m14 6-6 6 6 6"/>'),           // التالي في الواجهة العربية (نحو اليسار)
-  prev: S('<path d="m10 6 6 6-6 6"/>'),           // السابق (نحو اليمين)
-  back: S('<path d="m10 6 6 6-6 6"/>'),
+  next: S('<path d="m14 6-6 6 6 6"/>').replace('class=\"i\"', 'class=\"i fl\"'),           // التالي في الواجهة العربية (نحو اليسار)
+  prev: S('<path d="m10 6 6 6-6 6"/>').replace('class=\"i\"', 'class=\"i fl\"'),           // السابق (نحو اليمين)
+  back: S('<path d="m10 6 6 6-6 6"/>').replace('class=\"i\"', 'class=\"i fl\"'),
   caret: S('<path d="m7 10 5 5 5-5"/>'),
+  volume: S('<path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>'),
   play: S('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
   pause: S('<path d="M8.5 5v14M15.5 5v14" stroke-width="3"/>'),
   stop: S('<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor"/>'),
@@ -51,6 +51,7 @@ export const I = {
   reset: S('<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/>'),
   undo: S('<path d="M9 7 5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/>'),
   repeat: S('<path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/>'),
+  bell: S('<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0M12 5.5V3.5"/>'),
   plus: S('<path d="M12 5v14M5 12h14"/>'),
   minus: S('<path d="M5 12h14"/>'),
   more: S('<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>'),
@@ -78,6 +79,8 @@ export const I = {
   trash: S('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
   paint: S('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8"/>'),
   quote: S('<path d="M6 17h3l2-4V7H5v6h3zM14 17h3l2-4V7h-6v6h3z"/>'),
+  drop: S('<path d="M12 3.2c3.6 4.4 5.8 7.4 5.8 10.4a5.8 5.8 0 0 1-11.6 0c0-3 2.2-6 5.8-10.4z"/><path d="M9.4 14.2a2.7 2.7 0 0 0 2.4 2.5"/>'),
+  sand: S('<path d="M3 18.5c3-5 6-7 9-7s6 2 9 7z"/><path d="M7.5 14.8c1.6 1 3 1 4.5 0s3-1 4.5 0"/><circle cx="8" cy="6.5" r=".6"/><circle cx="12" cy="5" r=".6"/><circle cx="16" cy="6.5" r=".6"/>'),
   heart: S('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'),
   info: S('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.1"/>'),
   globe: S('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.2 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.2-3.5-8.5S9.6 5.9 12 3.5z"/>'),

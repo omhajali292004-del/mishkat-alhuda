@@ -3,12 +3,14 @@
 // =====================================================================
 import { CONFIG } from '../config.js';
 import { icon } from './icons.js';
+import { uiLoc } from './i18n.js';
 
 // ---------- التخزين المحلي الآمن ----------
 const NS = 'mishkat:';
 export const store = {
   get(k, d = null) { try { const v = localStorage.getItem(NS + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(NS + k, JSON.stringify(v)); } catch { /* وضع خاص أو امتلاء */ } },
+  any() { try { return Object.keys(localStorage).some(k => k.startsWith(NS) && k !== NS + 'promoN'); } catch { return false; } },
   del(k) { try { localStorage.removeItem(NS + k); } catch {} },
 };
 
@@ -54,11 +56,6 @@ export const Q = {
   pages: () => local('quran/mushaf-pages.json'),
   muyassar: () => local('quran/tafsir-muyassar.json'),
   async ayah(s, a) { const u = await Q.uthmani(); return u[s - 1]?.[a - 1] ?? ''; },
-  /** ترجمة سورة كاملة من fawazahmed0 */
-  async translation(edition, s) {
-    const d = await remote(`${CONFIG.translationBase}${edition}/${s}.min.json`).catch(() => remote(`${CONFIG.translationBase}${edition}/${s}.json`));
-    return (d.chapter || []).map(v => v.text);
-  },
   /** تفسير آية من spa5k/tafsir_api */
   async tafsir(slug, s, a) {
     const d = await remote(`${CONFIG.tafsirBase}${slug}/${s}/${a}.json`);
@@ -119,14 +116,19 @@ export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** التاريخ الهجري (أم القرى) والميلادي */
 export function hijri(date = new Date(), locale = 'ar-SA') {
-  try { return new Intl.DateTimeFormat(locale + '-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(date); }
+  try { return new Intl.DateTimeFormat(uiLoc(locale) + '-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(date); }
   catch { return ''; }
 }
 export function greg(date = new Date(), locale = 'ar') {
-  try { return new Intl.DateTimeFormat(locale + '-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date); }
+  try { return new Intl.DateTimeFormat(uiLoc(locale) + '-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date); }
   catch { return date.toDateString(); }
 }
 /** تاريخ اليوم المحلي بصيغة YYYY-MM-DD */
+/** يوسّط العنصر داخل شريطه الأفقي دون أن تتحرك الصفحة نفسها */
+export function centerIn(el) { const b = el?.parentElement; if (!b) return; const r = el.getBoundingClientRect(), R = b.getBoundingClientRect(); b.scrollBy({ left: r.left + r.width / 2 - R.left - R.width / 2, behavior: 'smooth' }); }
 export function todayKey(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/** أسماء السور بالإملاء المعتاد */
+export const SURAHS = 'الفاتحة البقرة آل_عمران النساء المائدة الأنعام الأعراف الأنفال التوبة يونس هود يوسف الرعد إبراهيم الحجر النحل الإسراء الكهف مريم طه الأنبياء الحج المؤمنون النور الفرقان الشعراء النمل القصص العنكبوت الروم لقمان السجدة الأحزاب سبأ فاطر يس الصافات ص الزمر غافر فصلت الشورى الزخرف الدخان الجاثية الأحقاف محمد الفتح الحجرات ق الذاريات الطور النجم القمر الرحمن الواقعة الحديد المجادلة الحشر الممتحنة الصف الجمعة المنافقون التغابن الطلاق التحريم الملك القلم الحاقة المعارج نوح الجن المزمل المدثر القيامة الإنسان المرسلات النبأ النازعات عبس التكوير الانفطار المطففين الانشقاق البروج الطارق الأعلى الغاشية الفجر البلد الشمس الليل الضحى الشرح التين العلق القدر البينة الزلزلة العاديات القارعة التكاثر العصر الهمزة الفيل قريش الماعون الكوثر الكافرون النصر المسد الإخلاص الفلق الناس'.split(' ').map(x => x.replace('_', ' '));

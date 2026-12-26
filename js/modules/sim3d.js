@@ -12,11 +12,13 @@
 // =====================================================================
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
-import { $, $$, esc, arNum, store, modal } from '../core/util.js';
+import { $, $$, esc, arNum, store, modal, centerIn } from '../core/util.js';
 import { t } from '../core/i18n.js';
 import * as N from '../core/narrator.js';
 import * as PL from '../core/player.js';
 import * as AS from './sim3d-assets.js';
+import { fetchPack, gate } from '../core/packs.js';
+import { report } from '../core/files.js';
 import { A, P, walkPose } from './sim3d-poses.js';
 import { makeMusalli } from './sim3d-musalli.js';
 import { PRAYERS, prayerSteps } from './sim3d-prayer.js';
@@ -24,9 +26,21 @@ import * as FX from './sim3d-fx.js';
 import * as RT from './sim3d-rites.js';
 import * as ARC from './sim3d-arch.js';
 import { buildCity, mountExplore, ICON } from './sim3d-explore.js';
+import { wuduScene } from './sim3d-wudu.js';
+import { readMoves } from './sim3d-moves.js';
+import { tayammumScene } from './sim3d-tayammum.js';
+import { janazahScene } from './sim3d-janazah.js';
+import { salahScene } from './sim3d-salah.js';
+import { Sister } from './sim3d-sisters.js';
+import { loadCloth } from '../core/cloth.js';
+import { loadDress } from '../core/dress.js';
+import { Pilgrim } from './sim3d-pilgrim.js';
+import { openCrowd, realCrowd, setCrowdCam, setCrowdHero } from './sim3d-crowd.js';
+import { RULES, FEM as FTXT, rulesText } from '../data/ihram-rules.js';
 
 // المجسمات المحمّلة (تُملأ قبل بناء المشاهد؛ إن تعذّر التحميل تُستخدم البدائل الإجرائية)
-const GL = { person: null, mosque: null, kaaba: null, haram_env: null, masa: null, mashaer: null, makkah: null, makkah_city: null, haram: null, haramLayout: null, makkahReal: null, mashaer_real: null, mashaerReal: null };
+let WHOIS = 'm';   // من يؤدّي العبادة في المشهد: رجل أو امرأة
+const GL = { torso: null, dress_ihram: null, dress_idtiba: null, dress_thobe: null, dress_fem: null, crowd: null, khuff_f: null, salah: null, human: null, human_f: null, human_row: null, khuff: null, moves: null, moves_f: null, wudu: null, wuduLM: null, person: null, mosque: null, kaaba: null, haram_env: null, masa: null, mashaer: null, makkah: null, makkah_city: null, haram: null, haramLayout: null, makkahReal: null, mashaer_real: null, mashaerReal: null };
 const MREAL = () => (GL.mashaer_real && GL.mashaerReal ? GL.mashaerReal : null);
 const REAL = () => (GL.makkah_city && GL.makkahReal ? GL.makkahReal : null);
 let RENDERER = null;
@@ -52,9 +66,14 @@ function useHDR(scene, file, k = .5) {
 // يدير اللوحة بحيث يقرأها من يقف عند viewer (وجه القراءة نحو ‎-Z المحلي)
 function faceTo(o, vx, vz) { o.rotation.y = Math.atan2(-(vx - o.position.x), -(vz - o.position.z)); return o; }
 
-// آيات تُتلى في شرح بعض الخطوات — بصوت الشيخ محمد صديق المنشاوي حصراً
-const STEP_AYAH = [[/قراءة الفاتحة/, [1, 1, 7]], [/القيام للركعة الثانية/, [112, 1, 4]], [/ركعتا الطواف/, [2, 125, 125]], [/الرقيّ على الصفا|السعي بين/, [2, 158, 158]], [/الطواف سبعة|الطواف \(/, [2, 201, 201]], [/النفرة إلى مزدلفة/, [2, 199, 199]], [/المبيت بمزدلفة/, [2, 198, 198]], [/طواف الإفاضة/, [22, 29, 29]]];
-const ayahOf = (title) => STEP_AYAH.find(([re]) => re.test(title))?.[1] || null;
+// خطوات نصّ ما يُقال فيها يُعرض مكتوباً ولا يدخل في الشرح الصوتي
+const SILENT = /قراءة الفاتحة|القيام للركعة الثانية|ركعتا الطواف|الرقيّ على الصفا|السعي بين|النفرة إلى مزدلفة|المبيت بمزدلفة|طواف الإفاضة/;
+const RUKN = 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ';
+// الحديث يُعرض وحده منسوباً إلى قائله ﷺ بتخريجه، ولا يُدمج في كلامنا
+// خبر عن فعل النبي ﷺ يرويه صحابي: يُنسب إلى راويه ولا يُكتب «قال النبي»
+const atharOf = (s) => s.athar ? `<div class="sim-hd"><b>${s.athar[0]}</b><p>«${s.athar[1]}»</p><small>${s.athar[2]}</small></div>` : '';
+const hadithOf = (s) => atharOf(s) + (s.hadith ? `<div class="sim-hd"><b>قال النبي صلى الله عليه وسلم:</b><p>«${s.hadith[0]}»</p><small>${s.hadith[1]}</small></div>` : '');
+const mamum = (s) => s.mm ? `<div class="sim-mm"><b>${WHOIS === 'f' ? 'المأمومة' : 'المأموم'}:</b> ${s.mm}</div>` : '';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ease = (k) => k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
@@ -82,7 +101,7 @@ class Engine {
     // إضاءة محيطية واقعية (PMREM + RoomEnvironment) لانعكاسات الذهب والرخام والقماش
     this.envMap = AS.roomEnvironment(this.renderer);
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.05, 6000);
-    AS.setCrowdCamera(this.camera);
+    AS.setCrowdCamera(this.camera); setCrowdCam(this.camera);
     this.scene = new THREE.Scene();
     this.clock = { last: performance.now(), paused: false, getDelta() { const n = performance.now(), d = (n - this.last) / 1000; this.last = n; return this.paused ? 0 : d; }, stop() { this.paused = true; }, start() { this.paused = false; this.last = performance.now(); } };
     this.orbit = new OrbitControls(this.camera, this.renderer.domElement);
@@ -157,7 +176,10 @@ class Engine {
     this.fp.enable(m === 'fp');
     this.host.classList.toggle('fp', m === 'fp');
   }
+  // المشاهد الصغيرة (الوضوء والتيمم والجنازة): ظلال حيّة ودقة أعلى على كل الأجهزة
+  studio(on) { if (!!this._st === !!on) return; this._st = on; this.renderer.shadowMap.enabled = on || QP.shadow > 0; this.dprMax = this.dpr = Math.min(devicePixelRatio || 1, on ? 2 : QP.dpr); this.renderer.setPixelRatio(this.dpr); this.resize(); }
   clear() {
+    (this.trash || []).forEach(f => f()); this.trash = []; this.studio(false);
     this.updaters.clear(); this.follow = null; this.eyes = null; this.subject = null;
     this.scene.traverse(o => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach(x => { x.map?.dispose?.(); x.dispose?.(); }); });
     this.scene.clear();
@@ -242,7 +264,7 @@ function youTag(me) {
   const tx = canvasTex(256, 176, (g, w) => {
     g.beginPath(); g.moveTo(w / 2 - 20, 118); g.lineTo(w / 2 + 20, 118); g.lineTo(w / 2, 166); g.closePath(); g.fillStyle = '#f3dc9c'; g.fill();
     g.beginPath(); g.roundRect(18, 10, w - 36, 112, 40); g.fillStyle = '#0b0d0c'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#f3dc9c'; g.stroke();
-    g.fillStyle = '#f3dc9c'; g.font = "bold 86px 'Amiri','Noto Naskh Arabic',serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.fillText('أنت', w / 2, 62);
+    g.fillStyle = '#f3dc9c'; g.font = "bold 70px 'Amiri','Noto Naskh Arabic',serif"; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.direction = 'rtl'; const tw = me.fem ? 'أنتِ' : 'أنت'; let mt = g.measureText(tw); const hh = (mt.actualBoundingBoxAscent || 60) + (mt.actualBoundingBoxDescent || 20); if (hh > 82) { g.font = g.font.replace(/\d+px/, Math.floor(70 * 82 / hh) + 'px'); mt = g.measureText(tw); } const up = mt.actualBoundingBoxAscent || 60, dn = mt.actualBoundingBoxDescent || 20; g.fillText(tw, w / 2, 66 + (up - dn) / 2);
   });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true })); s.material.toneMapped = false; s.layers.enable(1); s.center.set(.5, 0); s.renderOrder = 22; s.position.y = 1.98; me.root.add(s);
   const v = new THREE.Vector3();
@@ -327,6 +349,7 @@ function clouds(scene, n = 14, r = 1400, y = 420) {
 // ---------------------------------------------------------------------
 // الشخص: من مجسم GLB إن توفّر (هيكل عظمي + ملابس واقعية)، وإلا البديل الإجرائي
 function makePerson(opts = {}) {
+  if (opts.ihram && GL.torso && (WHOIS === 'f' ? GL.human_f && GL.dress_fem : GL.human && GL.dress_ihram)) { const p = new Pilgrim(GL, { who: WHOIS, outfit: 'ihram', low: QLEVEL === 'low' }); if (WHOIS === 'f') p.root.scale.setScalar(.94); return p; }
   if (GL.person) {
     const { ihram = false, robe = null, skin = null } = opts;
     // لون البشرة يُضرب في نسيج الجلد الفاتح، فنخففه حتى لا يغمق كثيراً
@@ -405,6 +428,7 @@ function walkCycle(person, phase, style = 'walk') {
 
 // حشود: InstancedMesh لأجساد ورؤوس مبسّطة
 function crowd(scene, n, opts = {}) {
+  if (GL.crowd) { const c = realCrowd(GL.crowd, n, { mix: opts.mix, walk: opts.walk, quality: QLEVEL }); scene.add(c.mesh); return c; }
   if (GL.person) { const c = AS.crowdFrom(GL.person, n, { kind: opts.kind || 'CrowdIhram', mixed: opts.mixed, walk: opts.walk, quality: QLEVEL }); scene.add(c.mesh, ...c.extra); return c; }
   return procCrowd(scene, n, opts);
 }
@@ -490,7 +514,7 @@ function buildMosque(scene) {
   const rehal = new THREE.Group(); rehal.position.set(-1.4, 0, -2.2); scene.add(rehal);
   for (const sx of [-1, 1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(.5, .02, .36), M.std(0x8a5a2b)); w.position.set(sx * .12, .3, 0); w.rotation.z = sx * .6; rehal.add(w); }
   const book = new THREE.Mesh(new THREE.BoxGeometry(.4, .03, .3), M.std(0x0f5b45)); book.position.set(0, .4, 0); rehal.add(book);
-  const qibla = label('القبلة ↑', { size: .8 }); qibla.position.set(0, 4.4, -13.2); scene.add(qibla);
+  const qibla = label('القبلة ↑', { size: .55 }); qibla.position.set(0, 4.46, -13.7); scene.add(qibla);
 }
 
 // مسجد من mosque.glb: أضواء نقطية عند العناصر الفارغة Light_* + ضوء موجّه للظلال
@@ -498,6 +522,8 @@ function buildMosqueGLB(scene) {
   scene.background = new THREE.Color(0x15110d);
   scene.environmentIntensity = .32;
   const m = AS.instance(GL.mosque);
+  // لوحة الآية فوق المحراب: كانت كتابتها معكوسة في الملف
+  m.traverse(o => { if (o.isMesh && /Calligraphy/.test(o.material?.name) && !o.geometry.userData.fix) { const g = o.geometry, u = g.attributes.uv.clone(), P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < u.count; i++) if (N.getZ(i) > .5) u.setX(i, (P.getX(i) + 2.6) / 5.2); g.setAttribute('uv', u); g.userData.fix = 1; } });
   m.traverse(o => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; if (o.material?.emissive && o.material.emissiveIntensity > 0) o.material.toneMapped = true; } });
   scene.add(m);
   scene.add(new THREE.HemisphereLight(0xffe7c2, 0x3b2a1a, .55));
@@ -623,7 +649,7 @@ function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, zamzams, rea
   for (const zp of zamzams || [zamzam]) {
     const zr = Math.atan2(-zp.x, -zp.z);
     // صف من البرادات متجه نحو الكعبة
-    for (const o of zamzams ? [-1.6, 0, 1.6] : [0]) scene.add(AS.place(H, 'ZamzamStation', zp.x + Math.cos(zr) * o, 0, zp.z - Math.sin(zr) * o, zr));
+    for (const o of [0]) scene.add(AS.place(H, 'ZamzamStation', zp.x + Math.cos(zr) * o, 0, zp.z - Math.sin(zr) * o, zr));
   }
   const zl = label('ماء زمزم', { size: 1.1 }); zl.position.set(zamzam.x, 4, zamzam.z); scene.add(zl);
   // المسعى: مقاطع بطول 10 م من الصفا إلى المروة، والمقاطع الخضراء بين العلمين
@@ -721,7 +747,7 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   if (GL.haram_env && GL.masa) haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, zamzams, real });
   else haramSurroundProc(scene, marble, { MX, SAFA, MARWA, G1, G2 });
   // الحشود حول الكعبة
-  const C = crowd(scene, crowdN, { mixed: true, walk: true });
+  const C = crowd(scene, crowdN, { mixed: true, walk: true, mix: { mi: .30, mt: .20, f: .38, th: .12 } });
   const peeps = Array.from({ length: crowdN }, () => ({ r: 16.8 + Math.random() ** 1.7 * 37, a: Math.random() * Math.PI * 2, v: .08 + Math.random() * .06, s: .92 + Math.random() * .14 }));
   // موضع مجسم المقام الفعلي (الزجاج)، وإلا الموضع الحسابي
   const mq = P.maqam.clone();
@@ -742,7 +768,8 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
       // ينفرج المسار قليلاً حول مقام إبراهيم فلا يمرّ أحد من خلاله
       const da = Math.abs(Math.atan2(Math.sin(p.a - aMq), Math.cos(p.a - aMq))), d = p.r - rMq, r = Math.abs(d) < 2 && da < .3 ? p.r + (Math.sign(d) * 2 - d) * ease(1 - da / .3) : p.r;
       let x = Math.cos(p.a) * r, z = -Math.sin(p.a) * r;
-      if (hero) { const dx = x - hero.x, dz = z - hero.z, d2 = dx * dx + dz * dz; if (d2 < 2.2) { const d = Math.sqrt(d2) || .01, q = (1.48 - d) / d; x += dx * q; z += dz * q; } }
+      if (hero) { const dx = x - hero.x, dz = z - hero.z, d2 = dx * dx + dz * dz; const HR = WHOIS === 'f' ? 2.1 : 1.48; if (d2 < HR * HR) { const d = Math.sqrt(d2) || .01, q = (HR - d) / d; x += dx * q; z += dz * q; } }
+      const cm = hero && scene.userData.cam?.position; if (cm) { const ux = cm.x - hero.x, uz = cm.z - hero.z, l2 = ux * ux + uz * uz; if (l2 > 1 && l2 < 90 && cm.y < 6) { const t = Math.min(1.12, ((x - hero.x) * ux + (z - hero.z) * uz) / l2); if (t > .05) { const ex = x - hero.x - ux * t, ez = z - hero.z - uz * t, d = Math.hypot(ex, ez) || .01, R = 1.05 + .75 * t; if (d < R) { const q = (R - d) / d; x += ex * q; z += ez * q; } } } }   // لا يحجب أحد الرؤية بين الكاميرا والشخص
       const cl = scene.userData.clear; if (cl) { const dx = x - cl.x, dz = z - cl.z, d2 = dx * dx + dz * dz; if (d2 < cl.r * cl.r) { const d = Math.sqrt(d2) || .01; x = cl.x + dx / d * cl.r; z = cl.z + dz / d * cl.r; } }   // تفسيح مؤقت حول المعلم عند النظر إليه عن قرب
       C.set(i, x, 0, z, p.a, p.s); }
     C.commit();
@@ -946,8 +973,8 @@ function buildJamarat(scene) {
     const l = label(n, { size: 2.2 }); l.position.set(x, 10, 0); scene.add(l);
     return V3(x, 0, 0);
   });
-  const C = crowd(scene, 900, { mixed: true });
-  const ppl = Array.from({ length: 900 }, (_, i) => ({ x: -200 + Math.random() * 400, z: (Math.random() < .5 ? -1 : 1) * (6 + Math.random() * 22), v: 1 + Math.random() }));
+  const C = crowd(scene, 900, { mixed: true, walk: true, mix: { mi: .5, f: .35, th: .15 } });
+  const ppl = Array.from({ length: 900 }, (_, i) => ({ x: -200 + Math.random() * 400, z: (Math.random() < .5 ? -1 : 1) * (6 + Math.random() * 22), v: .85 + Math.random() * .5 }));
   const upd = (dt) => { ppl.forEach((p, i) => { p.x += p.v * dt; if (p.x > 210) p.x = -210; C.set(i, p.x, .6, p.z, -Math.PI / 2); }); C.commit(); };
   return { pits, upd };
 }
@@ -1003,8 +1030,8 @@ function buildMina(scene) {
   for (let i = 0; i < 900; i++) { const x = -270 + (i % 30) * 18 + (Math.floor(i / 30) % 6 === 0 ? 6 : 0), z = -270 + Math.floor(i / 30) * 18; if (Math.abs(z) < 10) continue; mm.compose(V3(x, 5.5, z), q, V3(1, 1, 1)); tm.setMatrixAt(i, mm); mm.makeTranslation(x, 1.5, z); base.setMatrixAt(i, mm); }
   scene.add(base, tm);
   for (let i = 0; i < 2; i++) { const h = new THREE.Mesh(new THREE.ConeGeometry(120, 90, 7), M.std(0x8a6f52, { roughness: 1 })); h.position.set(i ? 380 : -380, 45, 0); scene.add(h); }
-  const C = crowd(scene, 600, { mixed: true });
-  const ppl = Array.from({ length: 600 }, () => ({ x: -250 + Math.random() * 500, z: (Math.random() - .5) * 14, v: (Math.random() < .5 ? -1 : 1) * (1 + Math.random()) }));
+  const C = crowd(scene, 600, { mixed: true, walk: true, mix: { mi: .55, f: .38, th: .07 } });
+  const ppl = Array.from({ length: 600 }, () => ({ x: -250 + Math.random() * 500, z: (Math.random() - .5) * 14, v: (Math.random() < .5 ? -1 : 1) * (.85 + Math.random() * .5) }));
   const upd = (dt) => { ppl.forEach((p, i) => { p.x += p.v * dt; if (p.x > 260) p.x = -260; if (p.x < -260) p.x = 260; C.set(i, p.x, 0, p.z, p.v > 0 ? -Math.PI / 2 : Math.PI / 2); }); C.commit(); };
   const lb = label('منى — مدينة الخيام', { size: 4 }); lb.position.set(0, 26, -40); scene.add(lb);
   return { upd };
@@ -1147,8 +1174,8 @@ function buildMinaGLB(scene) {
     const P = []; for (let x = -390; x <= 390; x += 26) P.push([x, Hm(x, 10.6) - .1, 10.6, Math.PI / 2, 1], [x + 13, Hm(x + 13, -10.6) - .1, -10.6, Math.PI / 2, 1]); ARC.lampPosts(scene, P);
   }
   signAt(scene, 'SignMina', -14, 14, 0, 30);
-  const C = crowd(scene, 600, { mixed: true });
-  const ppl = Array.from({ length: 600 }, () => ({ x: -250 + Math.random() * 500, z: (Math.random() - .5) * 16, v: (Math.random() < .5 ? -1 : 1) * (1 + Math.random()) }));
+  const C = crowd(scene, 600, { mixed: true, walk: true, mix: { mi: .55, f: .38, th: .07 } });
+  const ppl = Array.from({ length: 600 }, () => ({ x: -250 + Math.random() * 500, z: (Math.random() - .5) * 16, v: (Math.random() < .5 ? -1 : 1) * (.85 + Math.random() * .5) }));
   const upd = (dt) => { ppl.forEach((p, i) => { p.x += p.v * dt; if (p.x > 260) p.x = -260; if (p.x < -260) p.x = 260; C.set(i, p.x, roadY(p.x, p.z), p.z, p.v > 0 ? -Math.PI / 2 : Math.PI / 2); }); C.commit(); };
   const lb = label('منى — مدينة الخيام', { size: 4 }); lb.position.set(0, 26 + Hm(0, -40), -40); scene.add(lb);
   return { upd, H: Hm };
@@ -1188,9 +1215,9 @@ function buildJamaratGLB(scene) {
     const l = label(nm, { size: 2.2 }); l.position.set(x, 10.5, 0); scene.add(l);
     return V3(x, 0, 0);
   });
-  const C = crowd(scene, 900, { mixed: true });
+  const C = crowd(scene, 900, { mixed: true, walk: true, mix: { mi: .5, f: .35, th: .15 } });
   const xa = x0 + 10, xb = x0 + n * 21 - 10;
-  const ppl = Array.from({ length: 900 }, () => ({ x: xa + Math.random() * (xb - xa), z: (Math.random() < .5 ? -1 : 1) * (7 + Math.random() * 24), v: 1 + Math.random() }));
+  const ppl = Array.from({ length: 900 }, () => ({ x: xa + Math.random() * (xb - xa), z: (Math.random() < .5 ? -1 : 1) * (7 + Math.random() * 24), v: .85 + Math.random() * .5 }));
   const upd = (dt) => { ppl.forEach((p, i) => { p.x += p.v * dt; if (p.x > xb) p.x = xa; C.set(i, p.x, .6, p.z, -Math.PI / 2); }); C.commit(); };
   return { pits, upd };
 }
@@ -1203,12 +1230,18 @@ function buildJamaratGLB(scene) {
 // ---------------------------------------------------------------------
 //  التركيب
 // ---------------------------------------------------------------------
+const SCENES = ['wudu', 'tayammum', 'salah', 'janazah', 'umrah', 'hajj', 'explore'];
 export async function mount(view, ctx) {
-  const scene0 = ['salah', 'umrah', 'hajj', 'explore'].includes(ctx.arg) ? ctx.arg : store.get('simScene', 'salah');
+  let dead = false; const scene0 = SCENES.includes(ctx.arg) ? ctx.arg : 'explore';
   view.innerHTML = `
-  <div class="page-head"><h1>${esc(t('sim3d'))}</h1><p>محاكاة تفاعلية للصلاة والعمرة والحج، واستكشاف مكة المكرمة والمسجد الحرام بمعالمه وأبوابه: شاهد الخطوات بجولة موجّهة، أو تدرّب على الطواف والسعي، أو تجوّل بنفسك</p></div>
-  <div class="tabs sim-tabs" id="simTabs"><button data-s="salah">الصلاة</button><button data-s="umrah">العمرة</button><button data-s="hajj">الحج</button><button data-s="explore" class="new">${ICON.kaaba}<span>استكشف مكة</span></button></div>
+  <div class="page-head"><h1>${esc(t('sim3d'))}</h1><p>اختر العبادة، وتابع خطواتها واحدة واحدة.</p></div>
+  <div class="tabs sim-tabs" id="simTabs"><button data-s="wudu" class="new">الوضوء</button><button data-s="tayammum" class="new">التيمم</button><button data-s="salah">الصلاة</button><button data-s="janazah" class="new">الجنازة</button><button data-s="umrah">العمرة</button><button data-s="hajj">الحج</button><button data-s="explore" class="xk">${ICON.kaaba}<span>استكشف مكة</span></button></div>
   <div class="sim-prayers" id="simPrayer" role="tablist" aria-label="اختر الصلاة" hidden>${Object.entries(PRAYERS).map(([k, v]) => `<button role="tab" data-p="${k}"><b>${v.n}</b><small>${v.r === 2 ? 'ركعتان' : `${arNum(v.r)} ركعات`}</small></button>`).join('')}</div>
+  <div class="sim-opts" id="simOpts" hidden>
+    <div class="seg" role="group" aria-label="من يؤدّي؟" data-o="who"><button data-k="m">رجل</button><button data-k="f">امرأة</button></div>
+    <div class="seg" role="group" aria-label="كيف تصلّي؟" data-o="cong"><button data-k="solo">منفرد</button><button data-k="cong">جماعة</button></div>
+    <div class="seg" role="group" aria-label="على القدمين" data-o="feet"><button data-k="bare">بلا خفّ</button><button data-k="khuff">خفّان</button><button data-k="sock">جوارب</button></div>
+  </div>
   <div class="sim" id="sim">
     <div class="sn" id="simNav" hidden>
       <button class="sn-a sn-p" data-n="-1" aria-label="الخطوة السابقة">${ICON.prev}</button>
@@ -1218,12 +1251,15 @@ export async function mount(view, ctx) {
         <i class="sn-bar"><i id="snB"></i></i>
         <div class="sn-x" id="snX"></div>
         <div class="sn-d" id="snD" hidden></div>
-        <div class="sn-c"><button data-v aria-label="الشرح الصوتي">${ICON.voice}<span>الشرح</span></button><button data-pl aria-label="إيقاف الحركة أو متابعتها">${ICON.pause}</button><button data-re aria-label="إعادة الخطوة">${ICON.reset}</button><button data-sp aria-label="السرعة" dir="ltr">×1</button><button data-fs aria-label="ملء الشاشة">${ICON.expand}</button></div>
+        <div class="sn-c"><button data-v aria-label="الشرح الصوتي">${ICON.voice}<span>الشرح</span></button><button data-wt hidden aria-label="صوت الماء">${ICON.tap}</button><button data-pl aria-label="إيقاف الحركة أو متابعتها">${ICON.pause}</button><button data-re aria-label="إعادة الخطوة">${ICON.reset}</button><button data-sp aria-label="السرعة" dir="ltr">×1</button><button data-fs aria-label="ملء الشاشة">${ICON.expand}</button></div>
       </div>
     </div>
-    <span class="sim-fps" id="simFps">— fps</span>
+    <button class="ih-pill" id="ihPill" hidden>${ICON.info || ''}<span>محظورات الإحرام</span></button>
+    <button class="sim-who" id="simWhoB" hidden aria-label="تبديل بين رجل وامرأة"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg><span></span></button>
+    <div class="ih-card" id="ihCard" role="dialog" aria-label="محظورات الإحرام" hidden></div>
+    <span class="sim-fps" id="simFps" ${store.get('fps') ? '' : 'hidden'}>— fps</span>
     <label class="sim-q" title="جودة الرسومات"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><select id="simQ" aria-label="جودة الرسومات"><option value="low">جودة منخفضة</option><option value="med">جودة متوسطة</option><option value="high">جودة عالية</option></select></label>
-    <div class="sim-hint" id="simHint" hidden>اسحب للنظر • W A S D أو الأسهم للتحرك • Shift للإسراع</div>
+    <div class="sim-hint" id="simHint" hidden><span class="th">اسحب الشاشة للنظر، وحرّك الدائرة للمشي</span><span class="kb">اسحب للنظر • W A S D أو الأسهم للتحرك • Shift للإسراع</span></div>
     <div class="joy" id="joy"><i></i></div>
     <button class="sim-chip" id="camNear" hidden></button>
     <div class="sim-toast" id="simToast" hidden></div>
@@ -1246,7 +1282,7 @@ export async function mount(view, ctx) {
     <div class="xp-body" id="xpBody"></div>
     <nav class="xp-bar" id="xpBar" aria-label="أقسام الاستكشاف"></nav>
   </div>
-  <p class="sim-credit">مكة والمشاعر من بيانات حقيقية: المباني والطرق والأبواب © مساهمو OpenStreetMap (ODbL) · صور الأرض Sentinel-2 cloudless 2024 من EOX (CC BY-NC-SA 4.0، بيانات Copernicus المعدّلة) · الارتفاعات Terrain Tiles (Mapzen/AWS) · الكعبة ومقام إبراهيم وحجر إسماعيل من مجسم «Masjid al-Haram» لـ Mostafa 1001 على Fab (CC BY 4.0). المواقع تعليمية تقريبية.</p>
+  <details class="sim-credit"><summary>المصادر والرخص</summary><p>مكة والمشاعر من بيانات حقيقية: المباني والطرق والأبواب © مساهمو OpenStreetMap (ODbL) · صور الأرض Sentinel-2 cloudless 2024 من EOX (CC BY-NC-SA 4.0، بيانات Copernicus المعدّلة) · الارتفاعات Terrain Tiles (Mapzen/AWS). الكعبة ومقام إبراهيم وحجر إسماعيل من مجسم «Masjid al-Haram» لـ Mostafa 1001 على Fab (CC BY 4.0). أجسام الأشخاص من MakeHuman (CC0). المواقع تعليمية تقريبية.</p></details>
   <!-- لوحة الشرح والتحكم أسفل المشهد حتى لا تحجب المحاكاة -->
   <div class="sim-panel" id="simPanel">
     <div class="sim-ctrl" id="simModes">
@@ -1270,7 +1306,8 @@ export async function mount(view, ctx) {
       <button class="btn primary ico" id="sNext"><span>التالي</span>${ICON.next}</button>
     </div>
   </div>
-  <p class="small muted">المشاهد تمثيلية تعليمية مبسّطة؛ المقاسات والمسافات تقريبية. يعمل على الحاسوب والجوال، ويخفّض دقة العرض تلقائياً للحفاظ على السلاسة.</p>`;
+  <p class="small muted">المشاهد تعليمية، والمقاسات تقريبية. <button class="lnk" id="simRep">بلّغ عن خطأ</button></p>`;
+  $('#simRep').onclick = () => report(`المحاكاة: ${$('#simTabs .on')?.textContent.trim() || ''}${current ? ` / ${current.t}` : ''}`);
 
   const host = $('#sim');
   let eng;
@@ -1284,7 +1321,7 @@ export async function mount(view, ctx) {
     qs.value = QSET;   // لا تتغير إلا بعد التأكيد
     const name = v === 'high' ? 'العالية' : 'المتوسطة';
     const m = modal('انتبه قبل رفع الجودة', `<div class="q-warn"><p>الجودة ${name} ثقيلة: قد <b>يعلق المشهد</b> أو تُغلق الصفحة، ويسخن الجوال وتنزل البطارية بسرعة.</p><p>${v === 'high' ? 'ننصح بها للحاسوب القوي فقط.' : 'ننصح بها للأجهزة الحديثة فقط.'} وإن علق، فأعد فتح الصفحة وسترجع إلى المنخفضة وحدها.</p><div class="q-acts"><button class="btn primary" data-q="0">خلّها منخفضة</button><button class="btn" data-q="1">ارفعها على مسؤوليتي</button></div></div>`);
-    m.body.onclick = (e) => { const b = e.target.closest('[data-q]'); if (!b) return; m.close(); if (b.dataset.q === '1') { store.set('simQ2', v); location.reload(); } else if (QSET !== 'low') { store.set('simQ2', 'low'); location.reload(); } };
+    m.body.onclick = (e) => { const b = e.target.closest('[data-q]'); if (!b) return; m.close(); if (b.dataset.q === '1') { const go = () => { store.set('simQ2', v); location.reload(); }; if (v === 'high') gate({ id: 'hd', title: 'تحميل الجودة العالية؟', paths: ['assets/models/haram_hd.glb'], warn: 'تحتاج جوالاً قوياً، وقد تسخّن الجهاز.' }).then(k => { if (k === true) go(); }); else go(); } else if (QSET !== 'low') { store.set('simQ2', 'low'); location.reload(); } };
   };
   // علامة تجربة: إن لم تُمحَ بعد نصف دقيقة أو عند الخروج فقد تعطّل العرض
   const unTry = () => store.del('simTry');
@@ -1370,13 +1407,13 @@ export async function mount(view, ctx) {
   const badge = (n, word) => `<span class="badge" style="background:#c9a227;color:#1b1405">${word} ${arNum(n)} / ${arNum(7)}</span>`;
   const lapSkip = (r) => skipBtn(r.lap < 7 ? 'تخطَّ إلى الشوط التالي' : 'إنهاء الشوط الأخير');
   function tawafRun(me, ps, HP, setCap, { umrah = true, outfit = null } = {}) {
-    me.setOutfit?.(outfit || (umrah ? 'idtiba' : 'thobe')); eng.follow = null;
-    const r = rite = RT.tawaf({ me, ps, P, walkCycle, stone: HP.stone, yamani: HP.yamani, ramal: umrah });
+    me.setOutfit?.(outfit || (umrah ? 'idtiba' : 'thobe')); me.shave?.(!umrah); eng.follow = null;
+    const fem = !!me.fem, r = rite = RT.tawaf({ me, ps, P, walkCycle, stone: HP.stone, yamani: HP.yamani, ramal: umrah && !fem });
     let yam = 0;
     return (dt) => {
       pump(r, dt); eng.scene.userData.hero = me.root.position;
-      if (r.newLap) toast(`<b>الشوط ${arNum(r.lap)}:</b> يستقبل الحجر الأسود ويشير إليه بيده اليمنى ويقول: «${r.lap === 1 ? 'بسم الله، والله أكبر' : 'الله أكبر'}»، ولا يقبّل يده`, 4600);
-      if (r.between && yam !== r.lap) { yam = r.lap; toast('<b>الركن اليماني:</b> يستلمه بيمينه إن تيسّر بلا تقبيل، فإن لم يتيسّر مضى <b>ولا يشير إليه</b>', 5000); }
+      if (r.newLap) toast(`<b>الشوط ${arNum(r.lap)}:</b> ${fem ? 'تستقبل الحجر الأسود وتشير إليه بيدها اليمنى وتقول' : 'يستقبل الحجر الأسود ويشير إليه بيده اليمنى ويقول'}: «${r.lap === 1 ? 'بسم الله، والله أكبر' : 'الله أكبر'}»، ${fem ? 'ولا تقبّل يدها' : 'ولا يقبّل يده'}`, 4600);
+      if (r.between && yam !== r.lap) { yam = r.lap; toast(fem ? '<b>الركن اليماني:</b> تستلمه إن تيسّر بلا مزاحمة، فإن لم يتيسّر مضت <b>ولا تشير إليه</b>' : '<b>الركن اليماني:</b> يستلمه بيمينه إن تيسّر بلا تقبيل، فإن لم يتيسّر مضى <b>ولا يشير إليه</b>', 5000); }
       const txt = r.phase === 'stone' ? ' — <b>عند الحجر الأسود: الإشارة والتكبير</b>' : r.between ? ' — بين الركنين: «رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ»' : r.phase === 'raml' ? ' — رَمَل (إسراع مع تقارب الخطى)' : ' — مشي';
       setCap(r.done ? badge(7, 'الشوط') : `${badge(r.lap, 'الشوط')}${txt}${lapSkip(r)}`);
       const p = me.root.position;
@@ -1385,32 +1422,34 @@ export async function mount(view, ctx) {
     };
   }
   function saiRun(me, ps, HP, setCap, outfit = 'ihram') {
-    me.setOutfit?.(outfit); eng.follow = null;
-    const r = rite = RT.sai({ me, ps, P, walkCycle, ...HP, height: masaY(HP) });
+    me.setOutfit?.(outfit); me.shave?.(false); eng.follow = null;
+    const fem = !!me.fem, r = rite = RT.sai({ me, ps, P, walkCycle, ...HP, height: masaY(HP), hurry: !fem });
     let g = 0;
     return (dt) => {
       pump(r, dt); eng.scene.userData.hero = me.root.position;
-      if (r.newLap) toast(`<b>${r.go ? 'على الصفا' : 'على المروة'}:</b> يستقبل القبلة ويرفع يديه فيوحّد الله ويكبّره ويدعو`, 5200);
-      if (r.phase === 'green' && g !== r.lap) { g = r.lap; toast('<b>بين العلمين الأخضرين:</b> يُسرع الرجل، والمرأة تمشي مشيها المعتاد', 4200); }
-      setCap(r.done ? badge(7, 'الشوط') : `${badge(r.lap, 'الشوط')} ${r.phase === 'hill' ? (r.go ? 'على الصفا: ذكر ودعاء' : 'على المروة: ذكر ودعاء') : r.go ? 'من الصفا إلى المروة' : 'من المروة إلى الصفا'}${r.phase === 'green' ? ' — <b>إسراع بين العلمين</b>' : ''}${lapSkip(r)}`);
+      if (r.newLap) toast(`<b>${r.go ? 'على الصفا' : 'على المروة'}:</b> ${fem ? 'تستقبل القبلة وترفع يديها فتوحّد الله وتكبّره وتدعو' : 'يستقبل القبلة ويرفع يديه فيوحّد الله ويكبّره ويدعو'}`, 5200);
+      if (r.phase === 'green' && g !== r.lap) { g = r.lap; toast(fem ? '<b>بين العلمين الأخضرين:</b> الإسراع للرجال، والمرأة تمشي مشيها المعتاد' : '<b>بين العلمين الأخضرين:</b> يُسرع الرجل، والمرأة تمشي مشيها المعتاد', 4200); }
+      setCap(r.done ? badge(7, 'الشوط') : `${badge(r.lap, 'الشوط')} ${r.phase === 'hill' ? (r.go ? 'على الصفا: ذكر ودعاء' : 'على المروة: ذكر ودعاء') : r.go ? 'من الصفا إلى المروة' : 'من المروة إلى الصفا'}${r.phase === 'green' ? (fem ? ' — بين العلمين (بلا إسراع)' : ' — <b>إسراع بين العلمين</b>') : ''}${lapSkip(r)}`);
       const p = me.root.position, back = r.go ? 1 : -1;
       eng.follow = () => { const q = Math.min(.5, .08 * eng.pace); eng.orbit.target.lerp(V3(p.x, p.y + 1.4, p.z - back * 3), q); eng.camera.position.lerp(V3(HP.MX + (r.go ? -1.5 : 1.5), p.y + 3.2, p.z + back * 8), q * .62); };
       return r.done;
     };
   }
 
+  // نصوص المرأة حيث تختلف عن الرجل
+  const femText = (L) => { if (WHOIS === 'f') L.forEach(s => { const f = FTXT[s.t]; if (f) Object.assign(s, f); }); };
   // ----- مشهد العمرة -----
   function loadUmrah(forHajj = null) {
     eng.clear();
     const env = { haram: null, miqat: null };
-    const me = makePerson({ ihram: true }); me.root.scale.setScalar(1); if (me.isGLB) makeMusalli(me); youTag(me);
+    const me = makePerson({ ihram: true }); if (me.isGLB && !me.real) makeMusalli(me); youTag(me);
     const ps = poser(me);
     let mode = 'pose', walk = null, phase = 0;
     const setStage = (name) => {
       eng.clear();
       if (name === 'miqat') { buildMiqat(eng.scene); env.haram = null; }
       else { env.haram = buildHaram(eng.scene); eng.updaters.add(env.haram.upd); }
-      eng.scene.add(me.root); eng.subject = me;
+      eng.scene.userData.cam = eng.camera; eng.scene.userData.hero = me.root.position; setCrowdHero(me.root.position); eng.scene.userData.clear = null; eng.scene.add(me.root); eng.subject = me;
       eng.updaters.add(dt => { if (mode === 'rite') return; if (mode === 'pose' || stepDone) { if (mode !== 'pose') { mode = 'pose'; ps.set(P.stand, .5); } ps.update(dt); } else if (walk) { if (!playing) return; phase += dt * walk.cadence * speed; walkCycle(me, phase, walk.style); me.update?.(dt); } });
       eng.fp.ground = () => 0; eng.fp.bounds = name === 'miqat' ? 120 : 160; eng.fp.center = V3(name === 'miqat' ? 0 : 20, 0, name === 'miqat' ? 0 : -60); eng.fp.speed = 4; eng.fp.eye = 1.65;
       stage = name;
@@ -1422,22 +1461,22 @@ export async function mount(view, ctx) {
     const counter = (n, total, word) => `<span class="badge" style="background:#c9a227;color:#1b1405">${word} ${arNum(n)} / ${arNum(total)}</span>`;
     // الطواف: الكعبة عن اليسار، ويبدأ كل شوط بمحاذاة الحجر الأسود فيتوقف لحظة يستقبله ويشير بيمناه ويكبّر
     // umrah = طواف القدوم/العمرة: اضطباع ورَمَل في الثلاثة الأولى؛ وفي طواف الإفاضة يطوف بثيابه بلا اضطباع ولا رمل
-    const tawaf = (label7, note, { umrah = true } = {}) => ({
-      t: label7, d: note, dur: 60, stage: 'haram', free: true,
+    const tawaf = (label7, note, { umrah = true, say, tip } = {}) => ({
+      t: label7, d: note, say, note: tip, dur: 60, stage: 'haram', free: true,
       cam: () => { const p = env.haram.P.stone; return [V3(p.x * 3.6, 7, p.z * 3.6), V3(p.x, 1.6, p.z)]; },
-      run: (cap) => { mode = 'rite'; return tawafRun(me, ps, env.haram.P, cap, { umrah }); },
+      run: (cap) => { mode = 'rite'; eng.scene.userData.clear = null; return tawafRun(me, ps, env.haram.P, cap, { umrah }); },
     });
     const sai = () => ({
       t: 'السعي بين الصفا والمروة (٧ أشواط)', d: 'يبدأ بالصفا ويختم بالمروة: الذهاب شوط والرجوع شوط، ويسرع الرجل بين العلمين الأخضرين.', dur: 60, stage: 'haram', free: true,
-      say: 'إِنَّ الصَّفَا وَالْمَرْوَةَ مِنْ شَعَائِرِ اللَّهِ',
+      say: 'قال الله تعالى: ﴿إِنَّ الصَّفَا وَالْمَرْوَةَ مِنْ شَعَائِرِ اللَّهِ﴾',
       cam: () => [V3(env.haram.P.MX + 5, 4.5, env.haram.P.SAFA - 14), V3(env.haram.P.MX, 2.4, env.haram.P.SAFA)],
-      run: (cap) => { mode = 'rite'; return saiRun(me, ps, env.haram.P, cap); },
+      run: (cap) => { mode = 'rite'; eng.scene.userData.clear = null; return saiRun(me, ps, env.haram.P, cap); },
     });
     const poseStep = (t, d, stg, at, pose, cam, say, dur = 7, seq = null, x = {}) => ({
-      t, d, say, dur, stage: stg, cam, ...x,
+      t, d, say, dur: me.real && x.durR || dur, stage: stg, cam, ...x,
       run: (cap) => {
-        mode = 'pose'; walk = null; me.setOutfit?.(x.outfit && me.isGLB ? x.outfit : 'ihram'); const p = typeof at === 'function' ? at() : at;
-        place(p.pos, p.rot); ps.now(P.stand);
+        mode = 'pose'; walk = null; me.setOutfit?.(x.outfit && me.isGLB ? x.outfit : 'ihram'); if (me.real) { me.shave?.(!!x.shave); if (x.seqR) seq = x.seqR; } const p = typeof at === 'function' ? at() : at;
+        place(p.pos, p.rot); ps.now(P.stand); { const U = eng.scene.userData, c = x.clear && cam?.()[0]; U.hero = me.root.position; U.clear = c ? { x: (p.pos.x + c.x) / 2, z: (p.pos.z + c.z) / 2, r: Math.hypot(p.pos.x - c.x, p.pos.z - c.z) / 2 + 1.5 } : null; }
         const me_ = current; if (seq) seq.forEach(([time, ps_, bl]) => setTimeout(() => { if (current === me_) ps.set(ps_, bl || .9); }, time * 1000 / speed)); else ps.set(pose, .9);
         eng.follow = null;
         return x.onRun?.(cap) || null;
@@ -1454,25 +1493,25 @@ export async function mount(view, ctx) {
     };
     const H = () => env.haram.P;
     // الشرب من زمزم: يتوجه إلى الموزعات، يأخذ كوباً، يسمّي ويشرب على ثلاث، ثم يدعو
-    const ADAB = ['يسمّي الله قبل الشرب ويحمده بعده.', 'يشرب على ثلاثة أنفاس، ويتضلّع منه (يُكثر).', 'يجوز الشرب قائماً؛ فقد شرب النبي ﷺ من زمزم وهو قائم.', 'يستقبل القبلة إن تيسّر، ويدعو بما شاء: «ماء زمزم لما شُرب له».', 'يضع الكوب المستعمل في المكان المخصص له حفاظاً على نظافة المسجد.'];
+    const ADAB = ['يسمّي الله قبل الشرب، ويحمده بعده.', 'يشرب على ثلاثة أنفاس، فقد كان النبي صلى الله عليه وسلم إذا شرب تنفّس ثلاثاً (متفق عليه).', 'له أن يشرب قائماً، فقد شرب النبي صلى الله عليه وسلم من زمزم وهو قائم (متفق عليه).'], mf = (m, f) => (WHOIS === 'f' ? f : m);
     const zamzamStep = () => ({
       t: 'الشرب من ماء زمزم', d: 'يتوجه إلى موزعات ماء زمزم المنتشرة في المسجد، فيأخذ كوباً ويملؤه، ثم يسمّي ويشرب ويدعو بما شاء.', dur: 18, stage: 'haram',
-      say: 'بِسْمِ اللَّهِ — ماءُ زَمْزَمَ لِما شُرِبَ له',
+      say: 'بِسْمِ اللَّهِ', hadith: ['مَاءُ زَمْزَمَ لِمَا شُرِبَ لَهُ', 'رواه ابن ماجه (٣٠٦٢)، وصححه الألباني'],
       get html() { const on = store.get('simAdab', true); return `<button class="btn sm sim-adab-btn ${on ? 'on' : ''}" data-adab>آداب الشرب من زمزم</button><ul class="sim-adab" ${on ? '' : 'hidden'}>${ADAB.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`; },
       cam: () => { const z = H().zamzam, d = z.clone().setY(0).normalize().negate(); return [z.clone().add(d.clone().multiplyScalar(9)).add(V3(-d.z, 0, d.x).multiplyScalar(4)).setY(3), z.clone().setY(1.1)]; },
       run: (cap) => {
-        me.setOutfit?.('ihram'); eng.follow = null;
+        me.setOutfit?.('ihram'); eng.follow = null; eng.scene.userData.clear = null;
         const z = H().zamzam, d = z.clone().setY(0).normalize().negate();   // من الموزع نحو الكعبة
         const stand = z.clone().add(d.clone().multiplyScalar(1.05)), start = z.clone().add(d.clone().multiplyScalar(9)).add(V3(-d.z, 0, d.x).multiplyScalar(3));
         let cup = null, stage = -1;
-        const seq = [[.0, null, 'يتوجه إلى الموزع'], [.34, P.reach, 'يأخذ كوباً ويملؤه من الصنبور'], [.44, P.cupHold, 'يقول: بسم الله'], [.5, P.drink, 'يشرب (النفَس الأول)'], [.58, P.cupHold, ''], [.62, P.drink, 'النفَس الثاني'], [.7, P.cupHold, ''], [.74, P.drink, 'النفَس الثالث'], [.84, P.cupHold, 'يحمد الله'], [.9, P.dua, 'يدعو بما شاء']];
+        const seq = [[.0, null, mf('يتوجه إلى الموزع', 'تتوجه إلى الموزع')], [.34, P.reach, mf('يأخذ كوباً ويملؤه من الصنبور', 'تأخذ كوباً وتملؤه من الصنبور')], [.44, P.cupHold, mf('يقول: بسم الله', 'تقول: بسم الله')], [.5, P.drink, mf('يشرب (النفَس الأول)', 'تشرب (النفَس الأول)')], [.58, P.cupHold, ''], [.62, P.drink, 'النفَس الثاني'], [.7, P.cupHold, ''], [.74, P.drink, 'النفَس الثالث'], [.84, P.cupHold, mf('يحمد الله', 'تحمد الله')], [.9, P.dua, mf('يدعو بما شاء', 'تدعو بما شاءت')]];
         mode = 'walk'; walk = { cadence: 7 }; place(start, facing(start, stand));
         return (tt, k) => {
           if (k < .34) { const f = k / .34, p = start.clone().lerp(stand, ease(f)); place(p, facing(p, z)); }
           let i = 0; while (i + 1 < seq.length && k >= seq[i + 1][0]) i++;
           if (i !== stage) {
             stage = i; const [, pose, txt] = seq[i];
-            if (pose) { mode = 'pose'; walk = null; ps.set(pose, .5); place(stand, facing(stand, z)); }
+            if (pose) { mode = 'pose'; walk = null; ps.set(pose, me.real ? .8 : .5); place(stand, facing(stand, z)); }
             if (i === 1 && me.makeCup && !cup) { cup = me.makeCup(); if (cup) { const w = me.attach(cup, 'foreR', [0, -.27, .035], [Math.PI, 0, 0]); stepObjs.push(w); } }
             if (i === 9 && cup) { cup.visible = false; }
             if (txt) cap(`<span class="badge" style="background:#0f6b55;color:#fff">${txt}</span>`);
@@ -1482,29 +1521,31 @@ export async function mount(view, ctx) {
     });
     const S = [
       poseStep('الإحرام من الميقات', 'يغتسل ويتطيّب في بدنه، ويلبس الإزار والرداء، وينوي العمرة ويلبّي.', 'miqat', { pos: V3(0, 0, -6), rot: Math.PI }, P.dua, () => [V3(3.5, 2, 1.5), V3(0, 1.4, -8)], 'لَبَّيْكَ اللَّهُمَّ عُمْرَةً — لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ، لَبَّيْكَ لَا شَرِيكَ لَكَ لَبَّيْكَ'),
-      poseStep('الوصول إلى المسجد الحرام', 'يدخل المسجد مقدّماً رجله اليمنى قائلاً دعاء الدخول، ويقطع التلبية عند بدء الطواف.', 'haram', () => ({ pos: V3(45, 0, -30), rot: facing(V3(45, 0, -30), V3(0, 0, 0)) }), P.stand, () => [V3(70, 18, -55), V3(0, 6, 0)], 'بِسْمِ اللَّهِ وَالصَّلَاةُ وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ، اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ', 8),
+      poseStep('الوصول إلى المسجد الحرام', 'يدخل المسجد مقدّماً رجله اليمنى قائلاً دعاء الدخول، ويقطع التلبية عند بدء الطواف.', 'haram', () => ({ pos: V3(45, 0, -30), rot: facing(V3(45, 0, -30), V3(0, 0, 0)) }), P.stand, () => [V3(70, 18, -55), V3(0, 6, 0)], 'بِسْمِ اللَّهِ وَالصَّلَاةُ وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ، اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ', 8, null,
+        { note: '<b>لا يضطبع الآن:</b> يبقى الكتفان مستورين حتى يصل إلى الحجر الأسود ويريد بدء الطواف.' }),
       poseStep('استقبال الحجر الأسود والإشارة إليه', 'يبدأ الطواف من محاذاة الحجر الأسود: يستقبله، فإن تيسّر استلمه بيده وقبّله، وإلا أشار إليه بيده اليمنى وكبّر، ولا يزاحم أحداً.', 'haram', () => { const s0 = H().stone, d = s0.clone().setY(0).normalize(); const pos = s0.clone().add(d.multiplyScalar(2.2)); return { pos, rot: facing(pos, s0) }; }, null, () => { const s0 = H().stone, d = s0.clone().setY(0).normalize(), side = V3(-d.z, 0, d.x); return [s0.clone().add(d.clone().multiplyScalar(6.5)).add(side.multiplyScalar(2.5)).setY(2.2), s0.clone().setY(1.4)]; }, 'بِسْمِ اللَّهِ، وَاللَّهُ أَكْبَرُ', 8,
         [[0, P.stand], [1.6, P.ishara, 1.2], [5, P.stand, 1.1]],
-        { note: 'الإشارة تكون <b>باليد اليمنى مرة واحدة</b> مع التكبير، <b>ولا يقبّل يده</b> بعد الإشارة. وتتكرر عند محاذاته في بداية كل شوط.', onRun: () => { setTimeout(() => toast('<b>الإشارة:</b> يرفع يمناه نحو الحجر الأسود ويقول: «بسم الله، والله أكبر»', 4200), 1100 / speed); marker(H().stone.clone().add(H().stone.clone().setY(0).normalize().multiplyScalar(2.2)), null, 0xffd24a); } }),
-      tawaf('الطواف سبعة أشواط', 'يجعل الكعبة عن يساره، ويطوف سبعة أشواط، يرمل في الثلاثة الأولى، ويستلم الركن اليماني إن تيسّر، ويقول بين الركنين: ربنا آتنا في الدنيا حسنة…'),
-      poseStep('ركعتا الطواف خلف المقام', 'يصلي ركعتين خلف مقام إبراهيم يقرأ فيهما بعد الفاتحة الكافرون في الأولى والإخلاص في الثانية.', 'haram', () => { const m = H().maqam, dir = m.clone().normalize(); const pos = m.clone().add(dir.multiplyScalar(4)); return { pos, rot: facing(pos, V3(0, 0, 0)) }; }, null, () => { const m = H().maqam, d = m.clone().setY(0).normalize(), p = m.clone().setY(0).add(d.clone().multiplyScalar(4)), sd = V3(-d.z, 0, d.x); return [p.clone().add(sd.multiplyScalar(2.6)).add(d.clone().multiplyScalar(-1.5)).setY(1.45), p.clone().setY(.72)]; }, 'وَاتَّخِذُوا مِنْ مَقَامِ إِبْرَاهِيمَ مُصَلًّى', 14,
+        { outfit: 'idtiba', athar: ['عن ابن عباس رضي الله عنهما:', 'أن النبي صلى الله عليه وسلم اضطبع فاستلم وكبّر، ثم رمل ثلاثة أطواف', 'أبو داود (١٨٨٩)، وصححه الألباني'],
+          note: '<b>الاضطباع يبدأ من هنا</b>، قبل استلام الحجر أو الإشارة إليه، وهو سنة للرجل: يجعل وسط ردائه تحت إبطه الأيمن، وطرفيه على كتفه الأيسر، فينكشف كتفه الأيمن. ويبقى كذلك في الأشواط السبعة كلها.<br>الإشارة تكون <b>باليد اليمنى مرة واحدة</b> مع التكبير، <b>ولا يقبّل يده</b> بعد الإشارة. وتتكرر عند محاذاته في بداية كل شوط.', onRun: () => { const c0 = current; if (!me.fem) toast('<b>الاضطباع:</b> يكشف كتفه الأيمن قبل أن يبدأ الطواف', 3000); setTimeout(() => { if (current === c0) toast(me.fem ? '<b>الإشارة:</b> ترفع يمناها نحو الحجر الأسود وتقول: «بسم الله، والله أكبر»' : '<b>الإشارة:</b> يرفع يمناه نحو الحجر الأسود ويقول: «بسم الله، والله أكبر»', 4200); }, (me.fem ? 1100 : 3100) / speed); marker(H().stone.clone().add(H().stone.clone().setY(0).normalize().multiplyScalar(2.2)), null, 0xffd24a); } }),
+      tawaf('الطواف سبعة أشواط', 'يجعل الكعبة عن يساره، ويطوف سبعة أشواط، يرمل في الثلاثة الأولى، ويستلم الركن اليماني إن تيسّر، ويقول بين الركنين:', { say: RUKN, tip: '<b>الاضطباع:</b> يبقى كتفه الأيمن مكشوفاً في الأشواط السبعة كلها، فإذا أتمّ السابع غطّى كتفيه قبل أن يصلي الركعتين.<br><b>الركن اليماني:</b> إن شقّ عليه استلامه أشار إليه. ولا يصحّ الطواف إلا بطهارة.' }),
+      poseStep('ركعتا الطواف خلف المقام', 'إذا انتهى من الطواف غطّى كتفيه، ثم صلى ركعتين خلف مقام إبراهيم، يقرأ فيهما بعد الفاتحة الكافرون في الأولى والإخلاص في الثانية. فإن لم يتيسّر خلف المقام صلّاهما في أي مكان من الحرم.', 'haram', () => { const m = H().maqam, dir = m.clone().normalize(); const pos = m.clone().add(dir.multiplyScalar(4)); return { pos, rot: facing(pos, V3(0, 0, 0)) }; }, null, () => { const m = H().maqam, d = m.clone().setY(0).normalize(), p = m.clone().setY(0).add(d.clone().multiplyScalar(4)), sd = V3(-d.z, 0, d.x); return me.real ? [p.clone().add(sd.multiplyScalar(3.5)).add(d.clone().multiplyScalar(-1.7)).setY(1.35), p.clone().add(d.clone().multiplyScalar(-.38)).setY(.78)] : [p.clone().add(sd.multiplyScalar(2.6)).add(d.clone().multiplyScalar(-1.5)).setY(1.45), p.clone().setY(.72)]; }, 'قال الله تعالى: ﴿وَاتَّخِذُوا مِنْ مَقَامِ إِبْرَاهِيمَ مُصَلًّى﴾', 14,
         [[0, P.takbir], [1, P.qabd], [3.5, P.ruku], [5, P.itidal], [6, P.kneel, .6], [6.6, P.sujud], [8, P.jalsa], [9.2, P.sujud], [10.6, P.tashahhud], [13, P.taslimR], [14, P.taslimL]],
-        { outfit: 'salahIhram', hold: true, note: '<b>إن تعذّر الصلاة خلف المقام بسبب الزحام</b> فلا حرج؛ يصليهما في أي مكان من المسجد الحرام، ولا يزاحم الطائفين ولا يؤذي أحداً. العلامة الذهبية: خلف المقام إن تيسّر، والخضراء: مثال لمكان آخر في المسجد.',
+        { vd: 'يصلي ركعتين خلف مقام إبراهيم يقرأ فيهما بعد الفاتحة الكافرون في الأولى والإخلاص في الثانية.', outfit: 'salahIhram', hold: true, clear: 1, durR: 33, seqR: [[.3, P.takbir, .9], [1.9, P.qabd], [6, P.ruku], [10, P.itidal], [13.6, P.sujud], [17.6, P.jalsa], [20.6, P.sujud], [24, P.tashahhud], [28.6, P.taslimR], [30.4, P.taslimL], [32.2, P.tashahhud]], note: 'لا يزاحم الطائفين من أجل الصلاة خلف المقام. العلامة الذهبية: خلف المقام إن تيسّر، والخضراء: مثال لمكان آخر في المسجد.',
           onRun: () => { const m = H().maqam, d = m.clone().normalize(); marker(m.clone().add(d.clone().multiplyScalar(4)), 'خلف المقام إن تيسّر', 0xffd24a); const alt = d.clone().multiplyScalar(58).add(V3(-d.z, 0, d.x).multiplyScalar(14)); marker(alt, 'أو أي مكان في المسجد الحرام'); setTimeout(() => toast('إن لم يتيسّر خلف المقام لشدة الزحام: <b>صلِّ الركعتين في أي مكان من المسجد الحرام</b>', 5200), 1500 / speed); } }),
       zamzamStep(),
       poseStep('الرقيّ على الصفا', 'يرقى الصفا مستقبلاً القبلة رافعاً يديه، فيوحّد الله ويكبّره ويدعو ثلاثاً.', 'haram', () => ({ pos: V3(H().MX, masaY(H())(H().SAFA), H().SAFA), rot: facing(V3(H().MX, 0, H().SAFA), V3(0, 0, 0)) }), P.dua, () => [V3(H().MX - 5, 4.2, H().SAFA - 11), V3(H().MX, 2.6, H().SAFA + 1)], 'أَبْدَأُ بِمَا بَدَأَ اللَّهُ بِهِ — لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ…', 9),
       sai(),
-      poseStep('الحلق أو التقصير — تمت العمرة', 'يحلق الرجل رأسه أو يقصّر من جميعه، والحلق أفضل، وتقصّر المرأة قدر أنملة. وبذلك يتحلّل من إحرامه.', 'haram', () => ({ pos: V3(H().MX, masaY(H())(H().MARWA), H().MARWA), rot: Math.PI }), P.dua, () => [V3(H().MX + 4, 4, H().MARWA + 10), V3(H().MX, 2.6, H().MARWA)], 'تَقَبَّلَ اللَّهُ مِنَّا وَمِنْكُمْ', 8),
+      poseStep('الحلق أو التقصير — تمت العمرة', 'يحلق الرجل رأسه أو يقصّر من جميعه، والحلق أفضل، وتقصّر المرأة قدر أنملة. وبذلك يتحلّل من إحرامه. تقبّل الله منا ومنكم.', 'haram', () => ({ pos: V3(H().MX, masaY(H())(H().MARWA), H().MARWA), rot: Math.PI }), P.dua, () => [V3(H().MX + 4, 4, H().MARWA + 10), V3(H().MX, 2.6, H().MARWA)], null, 8, null, { shave: 1 }),
     ];
     steps = forHajj ? forHajj(S, { tawaf, sai, poseStep, H, setStage: (n) => setStage(n) }) : S;
-    steps.forEach(s => { s._setStage = () => { if (s.stage && s.stage !== stage) setStage(s.stage); }; });
+    steps[0].rules = 1; if (!forHajj) steps.forEach((s, i) => { s.ih = i < steps.length - 1; }); femText(steps); steps.forEach(s => { s._setStage = () => { if (s.stage && s.stage !== stage) setStage(s.stage); }; });
     $('#eyesBtn').hidden = true;
   }
 
   // ----- مشهد الحج -----
   function loadHajj() {
     let cur = null, map = null;
-    const me = makePerson({ ihram: true }); if (me.isGLB) makeMusalli(me); youTag(me); const ps = poser(me);
+    const me = makePerson({ ihram: true }); if (me.isGLB && !me.real) makeMusalli(me); youTag(me); const ps = poser(me);
     let mode = 'pose', phase = 0;
     const stageBuild = {
       map: () => { map = MREAL() ? buildMashaerReal(eng.scene) : buildMashaer(eng.scene); }, mapNight: () => { map = MREAL() ? buildMashaerReal(eng.scene, { night: true }) : buildMashaer(eng.scene, { night: true }); },
@@ -1519,7 +1560,7 @@ export async function mount(view, ctx) {
       if (cur.name === n) return;
       eng.clear(); cur = { name: n };
       stageBuild[n]();
-      eng.scene.add(me.root); me.root.visible = !n.startsWith('map'); eng.subject = me;
+      eng.scene.add(me.root); me.root.visible = !n.startsWith('map'); eng.subject = me; eng.scene.userData.cam = eng.camera; eng.scene.userData.hero = me.root.position; setCrowdHero(n.startsWith('map') ? null : me.root.position);
       eng.updaters.add(dt => { if (mode === 'rite') return; if (mode === 'pose' || stepDone) { if (mode !== 'pose') { mode = 'pose'; ps.set(P.stand, .5); } ps.update(dt); } else { if (!playing) return; phase += dt * 7 * speed; walkCycle(me, phase); me.update?.(dt); } });
       const big = n.startsWith('map');
       eng.fp.ground = big ? (x, z) => map.H(x, z) : () => 0; eng.fp.bounds = big ? 1400 : 380; eng.fp.center = big ? V3(700, 0, 60) : V3(0, 0, 0); eng.fp.speed = big ? 60 : 4; eng.fp.eye = big ? 3 : 1.65;
@@ -1528,8 +1569,8 @@ export async function mount(view, ctx) {
     // المواقع بالاسم (تُحسب من المسار الحقيقي) أو بالأرقام في الخريطة التقريبية
     const UF = { haram: 0, jamarat: .25, mina: .42, muzdalifah: .63, arafat: 1 }, CF = { mina: [590, 10, 120, 50], arafat: [1430, 120, 180, 120], muzdalifah: [900, 80, 100, 60], jamarat: [430, -26, 70, 25] };
     const U = (v) => typeof v === 'string' ? (map?.u?.[v] ?? UF[v]) : v;
-    const mapTravel = (t, d, from, to, night, crowdAt, dur = 14, say) => ({
-      t, d, dur, say, stage: night ? 'mapNight' : 'map',
+    const mapTravel = (t, d, from, to, night, crowdAt, dur = 14, say, hadith) => ({
+      t, d, dur, say, hadith, stage: night ? 'mapNight' : 'map',
       cam: () => { const p = map.curve.getPointAt(lerp(U(from), U(to), .5)); return [V3(p.x - 200, 520, p.z + 560), V3(p.x, 0, p.z)]; },
       run: () => {
         mode = 'pose'; if (crowdAt) map.placeCrowd(...(typeof crowdAt === 'string' ? (map.crowdAt?.[crowdAt] || CF[crowdAt]) : crowdAt));
@@ -1543,7 +1584,7 @@ export async function mount(view, ctx) {
     const still = (t, d, stg, cam, say, pose, at, dur = 10, seq = null, fn = null) => ({
       t, d, say, dur, stage: stg, cam,
       run: () => {
-        mode = 'pose'; eng.follow = null; me.setOutfit?.(pose === P.sit && me.isGLB ? 'salahIhram' : 'ihram'); if (at) place(at.pos, at.rot); ps.now(P.stand);
+        mode = 'pose'; eng.follow = null; me.setOutfit?.(pose === P.sit && me.isGLB ? 'salahIhram' : 'ihram'); me.shave?.(/التحلل/.test(t)); if (at) place(at.pos, at.rot); ps.now(P.stand);
         const me_ = current; if (seq) seq.forEach(([tm, p]) => setTimeout(() => { if (current === me_) ps.set(p, .6); }, tm * 1000 / speed)); else if (pose) ps.set(pose, .9);
         return fn ? fn() : null;
       },
@@ -1553,7 +1594,7 @@ export async function mount(view, ctx) {
       t, d, dur: count === 7 ? 16 : 30, stage: 'jamarat', say: 'اللهُ أَكْبَرُ (مع كل حصاة)',
       cam: () => [V3(150, 6, 22), V3(150, 3, 0)],
       run: (cap) => {
-        mode = 'pose'; eng.follow = null; me.setOutfit?.('ihram');
+        mode = 'pose'; eng.follow = null; me.setOutfit?.(which === 'all' ? 'thobe' : 'ihram'); me.shave?.(which === 'all'); me._th = -1; ps.now(P.stand);
         const seq = which === 'all' ? [0, 1, 2] : [2];
         const pebbles = []; const pg = new THREE.SphereGeometry(.08, 6, 4), pm = M.std(0x555555);
         return (tt, k) => {
@@ -1562,7 +1603,7 @@ export async function mount(view, ctx) {
           const pos = V3(pit.x, .6, 9); place(pos, 0);
           eng.orbit.target.lerp(V3(pit.x, 2, 4), .08); eng.camera.position.lerp(V3(pit.x + 6, 6.5, 19), .05);
           const n = Math.min(7, Math.floor(lk * 7.999) + 1), sub = (lk * 7) % 1;
-          ps.now(sub < .5 ? P.throw0 : P.throw1);
+          if (me.real) { const w = sub < .5 ? 0 : 1; if (w !== me._th) { me._th = w; ps.set(w ? P.throw1 : P.throw0, (w ? .32 : .75) / Math.max(1, speed)); } } else ps.now(sub < .5 ? P.throw0 : P.throw1);
           if (sub > .5 && !pebbles[idx * 7 + n]) {
             const m = new THREE.Mesh(pg, pm); m.position.set(pit.x + .3, 2.2, 8); eng.scene.add(m);
             const v = V3((Math.random() - .5) * 1.2, 4, -7.5); pebbles[idx * 7 + n] = m;
@@ -1577,20 +1618,20 @@ export async function mount(view, ctx) {
     steps = [
       mapTravel('نظرة عامة على المشاعر المقدسة', 'تبدأ رحلة الحج من مكة إلى منى ثم عرفات فمزدلفة ثم العودة إلى منى ومكة. المسافة من المسجد الحرام إلى عرفات نحو 20 كم.', 'haram', 'arafat', false, 'mina', 16),
       still('يوم التروية: الإحرام بالحج', 'في الثامن من ذي الحجة يحرم المتمتع بالحج من مكانه ضحى ويلبّي.', 'haram', () => [V3(30, 6, -30), V3(0, 4, 0)], 'لَبَّيْكَ اللَّهُمَّ حَجًّا', P.dua, { pos: V3(22, 0, -18), rot: Math.atan2(22, 18) }, 8),
-      mapTravel('التوجّه إلى منى', 'يتوجه الحجاج إلى منى فيصلون بها الظهر والعصر والمغرب والعشاء والفجر قصراً بلا جمع.', 'haram', 'mina', false, 'mina', 12, 'لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ'),
+      { ...mapTravel('التوجّه إلى منى', 'يتوجه الحجاج إلى منى فيصلون بها الظهر والعصر والمغرب والعشاء والفجر قصراً بلا جمع.', 'haram', 'mina', false, 'mina', 12, 'لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ'), note: 'القصر والجمع في المشاعر للمسافر سفر قصر. أما أهل مكة ونحوهم فيتمّون ولا يجمعون.' },
       still('المبيت بمنى', 'يبيت الحجاج ليلة التاسع في منى مع الإكثار من التلبية والذكر.', 'mina', () => [V3(30, 30, 80), V3(0, 3, 0)], 'لَبَّيْكَ لَا شَرِيكَ لَكَ لَبَّيْكَ', P.stand, { pos: V3(0, 0, 0), rot: 0 }, 9),
-      mapTravel('يوم عرفة: المسير إلى عرفات', 'بعد طلوع شمس التاسع يسير الحجاج إلى عرفة؛ والوقوف بها ركن الحج الأعظم: «الحج عرفة».', 'mina', 'arafat', false, 'arafat', 12),
+      mapTravel('يوم عرفة: المسير إلى عرفات', 'بعد طلوع شمس التاسع يسير الحجاج إلى عرفة؛ والوقوف بها ركن الحج الأعظم.', 'mina', 'arafat', false, 'arafat', 12, null, ['الْحَجُّ عَرَفَةُ', 'رواه الترمذي (٨٨٩) والنسائي وابن ماجه']),
       still('الوقوف بعرفة', 'يصلي الظهر والعصر جمعاً وقصراً، ثم يتفرغ للذكر والدعاء مستقبلاً القبلة رافعاً يديه حتى غروب الشمس.', 'arafat', () => [V3(-60, 40, 160), V3(30, 20, -40)], 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ', P.dua, { pos: V3(-10, 0, 40), rot: 0 }, 14),
       mapTravel('النفرة إلى مزدلفة بعد الغروب', 'يدفع الحجاج بعد غروب الشمس إلى مزدلفة بسكينة ووقار.', 'arafat', 'muzdalifah', true, 'muzdalifah', 12),
-      still('المبيت بمزدلفة', 'يصلي المغرب والعشاء جمعاً، ويبيت حتى الفجر، ثم يقف عند المشعر الحرام يدعو حتى الإسفار. ويلتقط الحصى من أي مكان.', 'muzdalifah', () => [V3(12, 4, 18), V3(0, .6, 0)], 'اللَّهُمَّ إِنِّي أَسْأَلُكَ…', P.sit, { pos: V3(0, 0, 0), rot: 0 }, 11),
+      still('المبيت بمزدلفة', 'يصلي المغرب والعشاء جمعاً، ويبيت حتى الفجر، ثم يقف عند المشعر الحرام يدعو حتى الإسفار. ويلتقط الحصى من أي مكان.', 'muzdalifah', () => [V3(12, 4, 18), V3(0, .6, 0)], null, P.sit, { pos: V3(0, 0, 0), rot: 0 }, 11),
       mapTravel('الدفع إلى منى يوم النحر', 'يدفع قبل طلوع الشمس إلى منى لرمي جمرة العقبة.', 'muzdalifah', 'jamarat', false, 'jamarat', 10),
       stoning('رمي جمرة العقبة يوم النحر', 'يرمي جمرة العقبة وحدها بسبع حصيات متعاقبات، يكبّر مع كل حصاة، ويقطع التلبية مع أول حصاة.', 'aqaba'),
-      still('الهدي والحلق — التحلل الأول', 'يذبح هديه (أو يوكّل)، ثم يحلق رأسه أو يقصّر؛ فيحلّ له كل شيء إلا النساء.', 'mina', () => [V3(8, 4, 12), V3(0, 1.2, 0)], 'بِسْمِ اللَّهِ وَاللَّهُ أَكْبَرُ', P.dua, { pos: V3(0, 0, 0), rot: 0 }, 9),
+      still('الهدي والحلق — التحلل الأول', 'يذبح هديه أو يوكّل، ويقول: بسم الله، والله أكبر. ثم يحلق رأسه أو يقصّر؛ فيحلّ له كل شيء إلا النساء.', 'mina', () => [V3(8, 4, 12), V3(0, 1.2, 0)], null, P.dua, { pos: V3(0, 0, 0), rot: 0 }, 9),
       { ...still('طواف الإفاضة والسعي', 'ينزل إلى مكة فيطوف طواف الإفاضة (ركن) سبعة أشواط بلا رمل ولا اضطباع، ويشير إلى الحجر الأسود في بداية كل شوط، ثم يسعى المتمتع بين الصفا والمروة؛ فيتحلل التحلل الثاني.', 'haram', () => [V3(0, 70, 55), V3(0, 0, 0)], null, null, null, 21), free: true, run: (cap) => { mode = 'rite'; return tawafRun(me, ps, cur.haram.P, cap, { umrah: false }); } },
       stoning('أيام التشريق: رمي الجمرات الثلاث', 'في 11 و12 (و13 لمن تأخّر) يرمي بعد الزوال الصغرى ثم الوسطى ثم العقبة، كل واحدة بسبع حصيات، ويقف للدعاء بعد الأوليين.', 'all', 21),
-      { ...still('طواف الوداع', 'إذا أراد السفر طاف للوداع سبعة أشواط بلا سعي، ليكون آخر عهده بالبيت. تقبّل الله منا ومنكم.', 'haram', () => [V3(-30, 20, 40), V3(0, 5, 0)], 'رَبَّنَا تَقَبَّلْ مِنَّا إِنَّكَ أَنْتَ السَّمِيعُ الْعَلِيمُ', null, null, 14), free: true, run: (cap) => { mode = 'rite'; return tawafRun(me, ps, cur.haram.P, cap, { umrah: false }); } },
+      { ...still('طواف الوداع', 'إذا أراد السفر طاف للوداع سبعة أشواط بلا سعي، ليكون آخر عهده بالبيت. تقبّل الله منا ومنكم.', 'haram', () => [V3(-30, 20, 40), V3(0, 5, 0)], null, null, null, 14), free: true, run: (cap) => { mode = 'rite'; return tawafRun(me, ps, cur.haram.P, cap, { umrah: false }); } },
     ];
-    steps.forEach(s => { s._setStage = () => setStage(s.stage); });
+    steps[1].rules = 1; steps.forEach((s, i) => { s.ih = i > 0 && i < 10; }); femText(steps); steps.forEach(s => { s._setStage = () => setStage(s.stage); });
     $('#eyesBtn').hidden = true;
   }
 
@@ -1599,8 +1640,23 @@ export async function mount(view, ctx) {
   function renderSteps() {
     $('#simSteps').innerHTML = steps.map((s, i) => `${s.rk && (!i || steps[i - 1].rk !== s.rk) ? `<span class="sim-rk">${s.badge.split(' من')[0]}</span>` : ''}<button data-i="${i}" class="${i === si ? 'on' : ''}">${arNum(i + 1)}. ${esc(s.t)}</button>`).join('');
     $$('#simSteps button').forEach(b => b.onclick = () => go(+b.dataset.i));
-    $('#simSteps button.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    centerIn($('#simSteps button.on'));
   }
+  // ---------- محظورات الإحرام: تظهر من نفسها عند الإحرام من الميقات ----------
+  let ruT = 0, ruSeen = false; const ruEl = $('#ihCard'), ruPill = $('#ihPill');
+  function rules(on, w = WHOIS) {
+    clearTimeout(ruT); ruEl.hidden = !on; ruPill.hidden = on || !current?.ih; if (!on) return; ruSeen = true;
+    const li = (a, i) => `<li><i>${arNum(i + 1)}</i><div><b>${esc(a[0])}</b><small>${esc(a[1])}</small></div></li>`, n = RULES.both.length;
+    ruEl.innerHTML = `<div class="ih-in"><header><div><h3>محظورات الإحرام</h3><p>${esc(RULES.intro[w])}</p></div><button data-x3 aria-label="إغلاق">${ICON.x}</button></header>
+      <div class="ih-b"><h4>على الرجل والمرأة</h4><ol>${RULES.both.map(li).join('')}</ol>
+      <h4>${w === 'f' ? 'على المرأة خاصة' : 'على الرجل خاصة'}</h4><ol class="own">${RULES[w].map((a, i) => li(a, n + i)).join('')}</ol>
+      <h4>من وقع في شيء منها</h4><ul class="fid">${RULES.fid.map(x => `<li><b>${esc(x[0])}:</b> ${esc(x[1])}</li>`).join('')}</ul>
+      <p class="ih-src">${esc(RULES.src)}</p></div>
+      <footer><button class="main" data-x3>${w === 'f' ? 'فهمتُ، نكمل العمرة'.replace('العمرة', store.get('simScene') === 'hajj' ? 'الحج' : 'العمرة') : 'فهمت، نكمل ' + (store.get('simScene') === 'hajj' ? 'الحج' : 'العمرة')}</button><button data-say3 aria-label="استمع">${ICON.voice}<span>استمع</span></button><button data-w3>${w === 'f' ? 'للرجل' : 'للمرأة'}</button></footer></div>`;
+    ruEl.onclick = (e) => { const b = e.target.closest('button'); if (e.target === ruEl || b?.dataset.x3 != null) { N.stop(); rules(false); return; } if (b?.dataset.w3 != null) rules(true, w === 'f' ? 'm' : 'f'); if (b?.dataset.say3 != null) N.speak(rulesText(w)); };
+  }
+  ruPill.onclick = () => rules(true);
+  function rulesFor(s) { clearTimeout(ruT); rules(false); if (s.rules && !ruSeen) { const f = () => { if (current !== s) return; if (document.querySelector('.sim-nt')) ruT = setTimeout(f, 400); else rules(true); }; ruT = setTimeout(f, 1900 / Math.max(1, speed)); } }
   function go(i) {
     // التنقل يدوي فقط: لا تلتف القائمة ولا تنتقل الخطوات من تلقاء نفسها
     si = Math.max(0, Math.min(steps.length - 1, i)); st = 0; stepDone = false;
@@ -1610,14 +1666,14 @@ export async function mount(view, ctx) {
     s._setStage?.();
     let extra = ''; $('#snX').innerHTML = '';
     const setExtra = (h) => { if (h === extra) return; extra = h; paint(); $('#snX').innerHTML = h || ''; };
-    const paint = () => { cap.innerHTML = `<div class="sim-count">الخطوة ${arNum(si + 1)} من ${arNum(steps.length)}${s.badge ? ` · ${s.badge}` : ''}</div><b>${esc(s.t)}</b> ${extra}<div>${esc(s.d)}</div>${s.note ? `<div class="sim-note">${s.note}</div>` : ''}${s.say ? `<div class="say">${esc(s.say)}</div>` : ''}${s.html || ''}${ayahOf(s.t) ? `<button class="btn sm sim-ayah ico" data-ayah>${ICON.play}<span>تلاوة الآية — الشيخ محمد صديق المنشاوي</span></button>` : ''}<div class="sim-done" id="simDone" hidden>اكتملت حركة هذه الخطوة — ${si < steps.length - 1 ? 'اضغط «التالي» للمتابعة' : 'هذه آخر خطوة'}</div>`; };
+    const paint = () => { cap.innerHTML = `<div class="sim-count">الخطوة ${arNum(si + 1)} من ${arNum(steps.length)}${s.badge ? ` · ${s.badge}` : ''}</div><b>${esc(s.t)}</b> ${extra}<div>${esc(s.d)}</div>${s.note ? `<div class="sim-note">${s.note}</div>` : ''}${s.say ? `<div class="say">${esc(s.say)}</div>` : ''}${mamum(s)}${hadithOf(s)}${s.html || ''}<div class="sim-done" id="simDone" hidden>اكتملت حركة هذه الخطوة — ${si < steps.length - 1 ? 'اضغط «التالي» للمتابعة' : 'هذه آخر خطوة'}</div>`; };
     paint();
     eng.follow = null; eng.hold = !!s.hold;
     current = s;
     const r = s.run?.(setExtra);
     stepUpd = typeof r === 'function' ? r : null;
     if (s.cam && (eng.mode === 'guided' || eng.mode === 'orbit')) { const [p, tg] = s.cam(); eng.flyTo(p, tg, 1.4); }
-    renderSteps(); paintNav();
+    rulesFor(s); renderSteps(); paintNav();
     $('#sPrev').disabled = si === 0; $('#sNext').disabled = si === steps.length - 1;
     narrate(s);
   }
@@ -1625,17 +1681,16 @@ export async function mount(view, ctx) {
   function paintNav() {
     const n = $('#simNav'), s = current; n.hidden = !!xp || !s || !['guided', 'orbit'].includes(eng.mode); if (!s) return;
     $('#snI').textContent = `${arNum(si + 1)} / ${arNum(steps.length)}${s.badge ? ` · ${PRAYERS[prayer].n} · ${s.badge}` : ''}`; $('#snT').textContent = s.t; $('#snB').style.width = `${(si + 1) / steps.length * 100}%`;
-    $('#snD').innerHTML = `<p>${esc(s.d)}</p>${s.say ? `<p class="sn-s">${esc(s.say)}</p>` : ''}${s.note ? `<p class="sn-n">${s.note}</p>` : ''}`; $('#snD').scrollTop = 0;
+    $('#snD').innerHTML = `<p>${esc(s.d)}</p>${s.say ? `<p class="sn-s">${esc(s.say)}</p>` : ''}${mamum(s)}${hadithOf(s)}${s.note ? `<p class="sn-n">${s.note}</p>` : ''}`; $('#snD').scrollTop = 0;
     n.querySelector('.sn-p').disabled = si === 0; n.querySelector('.sn-n').disabled = si === steps.length - 1;
-    n.querySelector('[data-v]').classList.toggle('on', !!$('#vOn')?.checked); n.querySelector('[data-pl]').innerHTML = playing ? ICON.pause : ICON.play;
+    n.querySelector('[data-v]').classList.toggle('on', !!$('#vOn')?.checked); const wt = n.querySelector('[data-wt]'); wt.hidden = store.get('simScene') !== 'wudu'; wt.classList.toggle('on', store.get('simSound', true)); n.querySelector('[data-pl]').innerHTML = playing ? ICON.pause : ICON.play;
   }
-  // ---------- الشرح الصوتي + تلاوة الآية بصوت المنشاوي ----------
-  const sayText = (s) => `${s.t}. ${s.d}${s.say && !ayahOf(s.t) ? ' ويقول: ' + s.say.replace(/×[٠-٩0-9]+/g, '').replace(/\s*—?\s*الْحَمْدُ لِلَّهِ رَبِّ.*$/, '') : ''}`;
+  // ---------- الشرح الصوتي ----------
+  const sayText = (s) => `${s.t}. ${s.vd || s.d}${s.say && !SILENT.test(s.t) ? (/:$/.test(s.d) ? ' ' : WHOIS === 'f' ? ' وتقول: ' : ' ويقول: ') + s.say.replace(/×[٠-٩0-9]+/g, '').replace(/\s*—?\s*الْحَمْدُ لِلَّهِ رَبِّ.*$/, '') : ''}`;
   function narrate(s) {
     N.stop(); PL.stop();
-    const ay = ayahOf(s.t);
     if (!$('#vOn')?.checked) return;
-    const ok = N.speak(sayText(s), { onend: () => { if (ay && current === s) PL.playRange(ay[0], ay[1], ay[2], { reciter: 'minshawi' }); } });
+    const ok = N.speak(sayText(s));
     if (!ok) { $('#vNote').textContent = 'تعذّر تشغيل الصوت لهذه الخطوة. الشرح مكتوب أعلاه.'; }
   }
   function fillVoices() {
@@ -1644,10 +1699,12 @@ export async function mount(view, ctx) {
     sel.innerHTML = `<option value="">صوت الموقع (الأوضح)</option>${vs.map(v => `<option value="${esc(v.voiceURI)}" ${dev && chosen?.voiceURI === v.voiceURI ? 'selected' : ''}>صوت الجهاز: ${esc(v.name)}</option>`).join('')}`;
   }
   cap.addEventListener('click', (e) => { const ad = e.target.closest('[data-adab]'); if (ad) { const l = cap.querySelector('.sim-adab'); if (l) { l.hidden = !l.hidden; store.set('simAdab', !l.hidden); ad.classList.toggle('on', !l.hidden); } return; } });
-  cap.addEventListener('click', (e) => { if (!e.target.closest('[data-ayah]') || !current) return; const ay = ayahOf(current.t); if (ay) { N.stop(); PL.playRange(ay[0], ay[1], ay[2], { reciter: 'minshawi' }); } });
   N.onVoices(fillVoices);
   $('#vSel')?.addEventListener('change', (e) => { store.set('narratorSrc', e.target.value ? 'device' : 'site'); if (e.target.value) store.set('narratorVoice', e.target.value); $('#vNote').textContent = ''; if ($('#vOn').checked && current) narrate(current); });
-  $('#vOn')?.addEventListener('change', (e) => { store.set('narratorOn', e.target.checked); if (e.target.checked && current) narrate(current); else N.stop(); });
+  $('#vOn')?.addEventListener('change', async (e) => {
+    const el = e.target; if (el.checked && !N.useDevice() && !xp) { const k = await N.gateVoice('sim-' + store.get('simScene'), 'الشرح الصوتي لهذا المشهد', steps.map(sayText)); if (!k) { el.checked = false; paintNav(); } }
+    store.set('narratorOn', el.checked); if (el.checked && current) narrate(current); else N.stop();
+  });
   if ($('#vOn')) $('#vOn').checked = !!store.get('narratorOn');
   const tickSteps = (dt) => {
     if (!current) return;
@@ -1666,22 +1723,44 @@ export async function mount(view, ctx) {
   eng.clear = () => { origClear(); eng.updaters.add(tickSteps); };
 
   // ----- تحميل المجسمات المنفصلة قبل بناء المشهد -----
-  const NEED = { salah: ['person', 'mosque'], umrah: ['person', 'kaaba', 'haram_env', 'masa', 'makkah', 'makkah_city', 'haram'], hajj: ['person', 'kaaba', 'haram_env', 'masa', 'mashaer', 'makkah', 'makkah_city', 'mashaer_real', 'haram'], explore: ['person', 'kaaba', 'haram_env', 'masa', 'makkah', 'makkah_city', 'haram'] };
+  // المكان ثم من يؤدّي (m رجل، f امرأة). الملفات المنتهية بـ .bin حركات أو أقمشة
+  const PLACE = { wudu: ['wudu'], tayammum: [], janazah: ['mosque'], salah: ['mosque'], umrah: ['kaaba', 'haram_env', 'masa', 'makkah', 'makkah_city', 'haram'], hajj: ['kaaba', 'haram_env', 'masa', 'mashaer', 'makkah', 'makkah_city', 'mashaer_real', 'haram'], explore: ['kaaba', 'haram_env', 'masa', 'makkah', 'makkah_city', 'haram'] };
+  const HAJI = { m: ['human', 'torso', 'dress_ihram.bin', 'dress_idtiba.bin', 'crowd.bin'], f: ['human_f', 'torso', 'dress_fem.bin', 'crowd.bin'] };
+  const PEOPLE = { wudu: { m: ['human', 'khuff', 'moves.bin'], f: ['human_f', 'khuff_f', 'moves_f.bin'] }, tayammum: { m: ['human', 'moves.bin'], f: ['human_f', 'moves_f.bin'] }, salah: { m: ['human', 'human_row', 'salah.bin'], f: ['human_f', 'torso', 'dress_fem.bin'] }, janazah: { m: ['human', 'human_row'], f: ['human', 'human_row', 'human_f', 'torso', 'dress_fem.bin'] }, umrah: HAJI, hajj: { m: [...HAJI.m, 'dress_thobe.bin'], f: HAJI.f }, explore: HAJI };
+  const NEED = (n, w) => [...PLACE[n], ...PEOPLE[n][w]], isBin = (k) => k.endsWith('.bin'), glK = (k) => k.replace('.bin', '');
+  const BIN = { moves: readMoves, moves_f: readMoves, crowd: openCrowd, salah: async (b) => { const c = loadCloth(b); c.head = await c.head; c.nv = c.head.nv; await c.clips.get('takbir'); return c; } };
+  const getBin = async (k) => { const b = await (await fetchPack(`assets/models/${k}`)).arrayBuffer(); GL[glK(k)] = await (BIN[glK(k)] || loadDress)(b); };
+  const DATA = { wudu: [], tayammum: [], janazah: [], salah: [],
+    umrah: ['haram_layout', 'makkah_real'], hajj: ['haram_layout', 'makkah_real', 'mashaer_real'], explore: ['haram_layout', 'makkah_real'] };
+  // من يؤدّي العبادة، وما على قدميه
+  const WHO = { wudu: 1, tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, FEM = { tayammum: 1, salah: 1, janazah: 1, umrah: 1, hajj: 1, explore: 1 }, opt = { get who() { return FEM[store.get('simScene')] && store.get('simWho') === 'f' ? 'f' : 'm'; }, get feet() { const f = store.get('simFeet'); return f === 'khuff' || f === 'sock' ? f : 'bare'; }, get cong() { return store.get('simCong') === 'solo' ? 'solo' : 'cong'; } };
+  function paintOpts(name) { const el = $('#simOpts'), wb = $('#simWhoB'); el.hidden = !WHO[name]; wb.hidden = !FEM[name] || name === 'explore'; wb.lastElementChild.textContent = opt.who === 'f' ? 'امرأة' : 'رجل'; $$('.seg', el).forEach(g => { const o = g.dataset.o; g.hidden = o === 'feet' ? name !== 'wudu' : o === 'cong' ? name !== 'salah' : !FEM[name]; g.querySelectorAll('button').forEach(b => { const on = b.dataset.k === opt[o]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }); }
+  $('#simOpts').onclick = async (e) => { const b = e.target.closest('button'); if (!b) return; const o = b.parentNode.dataset.o; if (opt[o] === b.dataset.k) return; store.set({ who: 'simWho', feet: 'simFeet', cong: 'simCong' }[o], b.dataset.k); const n = store.get('simScene'), i = si; await load(n); if (n === 'explore') return; if (o === 'feet') { const m = steps.findIndex(x => x.id === 'mash' || x.id === 'footR'); if (m > 0) go(m); } else go(Math.min(i, steps.length - 1)); };
+  $('#simWhoB').onclick = () => $(`#simOpts [data-o=who] [data-k=${opt.who === 'f' ? 'm' : 'f'}]`).click();
+  const kit = () => ({ eng, GL, Sister, buildMosque, skyDome, low: QLEVEL === 'low', toast, who: opt.who, feet: opt.feet, soundOn: () => store.get('simSound', true), ctl: { playing: () => playing, speed: () => speed } });
+  const NEW = { wudu: () => wuduScene(kit()), tayammum: () => tayammumScene(kit()), janazah: () => janazahScene(kit()), salah: () => salahScene({ ...kit(), prayer, cong: opt.cong === 'cong', cloth: GL.salah }) };
   let xp = null;   // وضع «استكشف مكة» النشط
   let simple = false, loadTok = 0;
   async function ensureModels(name) {
-    const need = simple ? [] : NEED[name].filter(k => !GL[k]);
+    const need = simple ? [] : NEED(name, opt.who).filter(k => !GL[glK(k)]);
     if (!need.length) return true;
+    // أول دخول للمشهد: يُسأل عن تحميل ملفاته، ثم يعمل دون إنترنت
+    const FN = (k) => (k === 'haram' && QLEVEL === 'high' ? 'haram_hd' : k === 'kaaba' ? 'kaaba_fab' : k) + '.glb';
+    const files = [...new Set([...NEED(name, 'm'), ...(FEM[name] ? NEED(name, 'f') : [])])].map(k => `assets/models/${isBin(k) ? k : FN(k)}`).concat(DATA[name].map(k => `assets/data/${k}.json`), name === 'hajj' ? ['assets/env/quarry_01_1k.hdr', 'assets/env/moonless_golf_1k.hdr'] : name === 'wudu' ? ['assets/models/wudu_lm.jpg'] : PEOPLE[name] === HAJI ? ['assets/env/quarry_01_1k.hdr'] : []);
+    const okd = await gate({ id: 'sim-' + name, title: { wudu: 'محاكاة الوضوء', tayammum: 'محاكاة التيمم', janazah: 'محاكاة صلاة الجنازة', salah: 'محاكاة الصلاة', umrah: 'محاكاة العمرة', hajj: 'محاكاة الحج', explore: 'استكشف مكة' }[name] || 'المحاكاة', paths: files });
+    if (dead) return false; if (!okd) { if (!location.hash.startsWith('#sim3d')) return false; $('#simLoad').hidden = false; $('#simLoadT').textContent = 'لم تُحمَّل ملفات المشهد'; $('#simLoadErr').hidden = false; $('#simLoadMsg').textContent = navigator.onLine ? 'اضغط لتحميلها متى شئت.' : 'اتصل بالنت لتحميلها مرة واحدة.'; $('#simRetry').textContent = 'حمّل الآن'; $('#simSimple').hidden = true; return new Promise(res => { $('#simRetry').onclick = () => { $('#simLoadErr').hidden = true; res(ensureModels(name)); }; }); }
     const ov = $('#simLoad'), bar = $('#simLoadBar'), txt = $('#simLoadTxt');
     ov.hidden = false; $('#simLoadErr').hidden = true; $('#simLoadT').textContent = 'جارٍ تحميل المجسمات ثلاثية الأبعاد…';
     try {
       const FILE = (k) => (k === 'haram' && QLEVEL === 'high' ? 'haram_hd' : k === 'kaaba' ? 'kaaba_fab' : k) + '.glb';   // الكعبة من مجسم Mostafa 1001 (CC BY 4.0)   // الحرم الفخم للأجهزة القوية
-      const got = await AS.loadAll(need.map(FILE), (k) => { bar.style.width = `${Math.round(k * 100)}%`; txt.textContent = `${arNum(Math.round(k * 100))}٪`; });
-      need.forEach(k => { GL[k] = got[FILE(k)]; });
-      if (GL.person && !AS.hasMixamo('walk1')) await fetch(`assets/data/mixamo.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).then(d => d && AS.setMixamo(d)).catch(() => {});
-      if (GL.haram && !GL.haramLayout) GL.haramLayout = await fetch(`assets/data/haram_layout.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).catch(() => null);
-      if (GL.makkah_city && !GL.makkahReal) GL.makkahReal = await fetch(`assets/data/makkah_real.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).catch(() => null);
-      if (GL.mashaer_real && !GL.mashaerReal) GL.mashaerReal = await fetch(`assets/data/mashaer_real.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).catch(() => null);
+      const mesh = need.filter(k => !isBin(k)), bins = Promise.all(need.filter(isBin).map(getBin)); bins.catch(() => {});
+      const got = await AS.loadAll(mesh.map(FILE), (k) => { bar.style.width = `${Math.round(k * 100)}%`; txt.textContent = `${arNum(Math.round(k * 100))}٪`; });
+      mesh.forEach(k => { GL[k] = got[FILE(k)]; });
+      await bins;
+      if (name === 'wudu' && !GL.wuduLM) { const u = URL.createObjectURL(await (await fetchPack('assets/models/wudu_lm.jpg')).blob()); const tx = GL.wuduLM = await new THREE.TextureLoader().loadAsync(u); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace; tx.channel = 1; tx.anisotropy = 4; URL.revokeObjectURL(u); }
+      if (GL.haram && !GL.haramLayout) GL.haramLayout = await fetchPack('assets/data/haram_layout.json').then(r => r.ok ? r.json() : null).catch(() => null);
+      if (GL.makkah_city && !GL.makkahReal) GL.makkahReal = await fetchPack('assets/data/makkah_real.json').then(r => r.ok ? r.json() : null).catch(() => null);
+      if (GL.mashaer_real && !GL.mashaerReal) GL.mashaerReal = await fetchPack('assets/data/mashaer_real.json').then(r => r.ok ? r.json() : null).catch(() => null);
       ov.hidden = true;
       return true;
     } catch (e) {
@@ -1695,29 +1774,44 @@ export async function mount(view, ctx) {
       });
     }
   }
+  // بطاقة أول مرة: المشهد توضيح مبسّط. واحدة لمحاكاة العبادات وواحدة للمناسك ومكة
+  const NOTE = { learn: 'هذا توضيح مبسّط يعينك على التعلّم، وقد يختلف عن الواقع في بعض التفاصيل. وما أشكل عليك فاسأل عنه أهل العلم.',
+    place: 'هذا توضيح مبسّط، والأماكن والمسافات تقريبية، وقد تختلف الطرق والزحام عمّا تراه هنا. اتبع اللوحات وتعليمات المنظمين هناك، واسأل أهل العلم عمّا أشكل عليك.' };
+  function firstNote(name) {
+    const k = ['umrah', 'hajj', 'explore'].includes(name) ? 'place' : 'learn', seen = store.get('simNote', {}); if (seen[k] || document.querySelector('.sim-nt')) return;
+    const m = modal('قبل أن تبدأ', `<p>${NOTE[k]}</p><button class="btn primary block" data-x>فهمت</button>`); m.el.classList.add('sim-nt');
+    m.el.addEventListener('click', (e) => { if (e.target === m.el || e.target.closest('[data-x]')) store.set('simNote', { ...store.get('simNote', {}), [k]: 1 }); });
+  }
   async function load(name) {
     store.set('simScene', name);
     $$('#simTabs button').forEach(b => b.classList.toggle('on', b.dataset.s === name));
-    const tok = ++loadTok;
+    // العنوان يتبع المشهد، فتعمل القائمة وزر الرجوع على ما هو مفتوح فعلاً
+    if (location.hash.startsWith('#sim3d') && location.hash !== '#sim3d-' + name) history.replaceState(history.state, '', '#sim3d-' + name);
+    const tok = ++loadTok; WHOIS = opt.who;
     await ensureModels(name);
-    if (tok !== loadTok || !eng.running) return;
-    current = null; stepUpd = null; N.stop(); PL.stop();
+    if (dead || tok !== loadTok || !eng.running) return;
+    current = null; stepUpd = null; N.stop(); PL.stop(); ruSeen = false; rules(false);
     const fromXp = !!xp; xp?.destroy(); xp = null;
-    $('#simPanel').hidden = name === 'explore'; $('#simPrayer').hidden = name !== 'salah'; paintPrayer(); $('#simNav').hidden = true;
-    camKey = name === 'salah' ? 'simCamSalah' : 'simCamView'; eng.camView = store.get(camKey, name === 'salah' ? 'far' : 'near'); eng.hold = false;
+    $('#simPanel').hidden = name === 'explore'; $('#simPrayer').hidden = name !== 'salah'; paintPrayer(); paintOpts(name); $('#simNav').hidden = true;
+    camKey = name === 'salah' || NEW[name] ? 'simCamSalah' : 'simCamView'; eng.camView = store.get(camKey, name === 'salah' || NEW[name] ? 'far' : 'near'); eng.hold = false;
     eng.freeDrag = name === 'explore';
+    setCrowdHero(null);
     if (name === 'explore') {
       xp = mountExplore({ low: QLEVEL === 'low', eng, host, GL, buildHaram, makePerson, poser, walkCycle, P, label, canvasTex, toast, setMode, N, store, esc, arNum, $, $$, openScene, youTag });
-      return;
+      firstNote(name); return;
     }
-    setSpeed(1); if (name === 'salah') loadSalah(); else if (name === 'umrah') loadUmrah(); else loadHajj();
+    setSpeed(1); $('#eyesBtn').textContent = { wudu: 'بعين المتوضئ', tayammum: 'بعين المتيمم' }[name] || 'منظور المصلّي';
+    if (NEW[name] && !simple) { eng.clear(); steps = NEW[name](); $('#eyesBtn').hidden = false; }
+    else if (name === 'salah') loadSalah(); else if (name === 'umrah') loadUmrah(); else loadHajj();
     eng.updaters.add(tickSteps);
-    setMode(eng.mode === 'eyes' && name !== 'salah' ? 'guided' : fromXp || eng.mode === 'fp' ? 'guided' : eng.mode);
-    go(0);
+    setMode(eng.mode === 'eyes' && name !== 'salah' && !NEW[name] ? 'guided' : fromXp || eng.mode === 'fp' ? 'guided' : eng.mode);
+    go(0); firstNote(name);
   }
   // فتح خطوة محددة من مشهد آخر (من «استكشف مكة» إلى جولة العمرة مثلاً)
   async function openScene(name, i = 0) { await load(name); if (name !== 'explore') { setMode('guided'); go(i); } host.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   function setMode(m) {
+    // من «بعينيه» إلى دخول المشهد: نقف حيث كانت الكاميرا، لا داخل الشخص
+    if (m === 'fp' && eng.mode === 'eyes' && current?.cam) { const [p, tg] = current.cam(); eng.fly = null; eng.camera.position.copy(p); eng.camera.lookAt(tg); }
     eng.setMode(m);
     $$('#simModes [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === m));
     $('#simHint').hidden = m !== 'fp'; paintNav();
@@ -1748,6 +1842,7 @@ export async function mount(view, ctx) {
     if ('skip' in d) rite?.skip();
     else if (d.n) go(si + +d.n);
     else if ('v' in d) { const c = $('#vOn'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); paintNav(); }
+    else if ('wt' in d) { const o = !store.get('simSound', true); store.set('simSound', o); toast(o ? 'صوت الماء: يعمل' : 'صوت الماء: مغلق', 1500); paintNav(); }
     else if ('pl' in d) $('#sPlay').click();
     else if ('re' in d) go(si);
     else if ('sp' in d) { const L = current?.free ? [1, 2, 4, 8, 16] : [1, 2, 4, .5]; setSpeed(L[(L.indexOf(speed) + 1) % L.length]); }
@@ -1763,8 +1858,9 @@ export async function mount(view, ctx) {
   $$('#simPrayer button').forEach(b => b.onclick = () => { prayer = b.dataset.p; store.set('simPrayer', prayer); paintPrayer(); if (store.get('simScene') === 'salah') load('salah'); });
   const onVis = () => { if (document.hidden) eng.clock.stop(); else eng.clock.start(); };
   document.addEventListener('visibilitychange', onVis);
-  load(scene0);
+  // في الجوال يملأ المشهد الشاشة من أول فتحه، فتظهر أزراره كاملة
+  load(scene0).then(() => { if (scrollY < 40 && matchMedia('(max-width: 960px), (pointer: coarse)').matches && host.isConnected) host.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   // واجهة للاختبار الآلي
-  window.__sim = { eng, go: (i) => go(i), load, setMode, stop: () => { playing = false; }, get xp() { return xp; } };
-  return () => { document.body.classList.remove('sim-max-on'); unTry(); xp?.destroy(); N.stop(); PL.stop(); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); eng.fp.cleanup(); eng.dispose(); delete window.__sim; };
+  window.__sim = { eng, go: (i) => go(i), load, setMode, stop: () => { playing = false; }, get xp() { return xp; }, get said() { return steps.map(sayText); } };
+  return () => { dead = true; loadTok++; document.body.classList.remove('sim-max-on'); unTry(); xp?.destroy(); N.stop(); PL.stop(); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); eng.fp.cleanup(); eng.dispose(); delete window.__sim; };
 }

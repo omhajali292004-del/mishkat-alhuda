@@ -2,11 +2,14 @@
 //  صفحة المتن: ورد اليوم وحده أمامك، وثلاثة أقسام (الحفظ، المراجعة، الإنجاز)،
 //  والضغط على البيت أو الحديث يُظهر أدواته، وعدّاد للتكرار، وزر إتمام الورد.
 // =====================================================================
+import { uiLoc } from '../core/i18n.js';
+import { tr } from '../core/tr.js';
 import { store, $, $$, esc, arNum, normAr, toast, modal, copy, todayKey } from '../core/util.js';
 import * as P from '../core/player.js';
+import { playing, ended } from '../core/media.js';
 import { icon } from '../core/icons.js';
 import { mountRecite } from './mutun-recite.js';
-import { planOf, todayTasks, markPlan, newPlan, quickPlan, dropPlan, setToday, endDate, planDone, amount, addDays, isHadith } from './mutun-plan.js';
+import { planOf, todayTasks, markPlan, newPlan, quickPlan, dropPlan, setToday, setPer, endDate, planDone, amount, addDays, isHadith } from './mutun-plan.js';
 
 const DIA = { full: 'مشكول', part: 'مشكول جزئياً', none: 'غير مشكول' };
 const SITE = 'مشكاة الهدى';
@@ -22,7 +25,7 @@ export function renderMatn(view, m, startMode, at = 0, to = 0, index = [], X = {
   const save = () => { store.set('matn:' + m.id, st); store.set('matnLast', { id: m.id, v: st.cur }); }; save();
   const notes = store.get('matnNotes:' + m.id, {});
   const text = (it) => it.p.join(poem ? ' * ' : ' '), cite = (it) => `${m.title}، ${one} ${arNum(it.i)}`;
-  let tab = startMode === 'review' ? 'rev' : 'hifz', custom = at && to ? [at, to] : null, alive = true, recCleanup = null, player = null, sel = 0;
+  let tab = startMode === 'review' ? 'rev' : 'hifz', custom = at && to ? [at, to] : null, alive = true, recCleanup = null, player = null, sel = 0, pick = false;
   const plan = () => planOf(m.id);
   const range = () => {   // المعروض الآن في قسم الحفظ
     if (custom) return custom;
@@ -42,7 +45,7 @@ export function renderMatn(view, m, startMode, at = 0, to = 0, index = [], X = {
     <div class="mr-tool" id="mrTool" hidden role="toolbar" aria-label="أدوات ${one}"><button data-v="play" aria-label="تشغيل">${icon('play')}</button><button data-v="note" aria-label="ملاحظة">${NOTE}</button><button data-v="copy" aria-label="نسخ">${COPY}</button><button data-v="pdf" aria-label="PDF" class="tx">PDF</button><button data-v="share" aria-label="مشاركة">${icon('share')}</button><i></i></div>
     <div class="mr-float" id="mrFloat">
       <div class="mr-cnt ${st.cOpen ? '' : 'shut'}" id="mrCnt"><button data-c="inc" aria-label="كررته مرة">${icon('plus')}</button><b id="mrN" aria-live="polite">٠</b><button data-c="zero" aria-label="تصفير">${icon('reset')}</button><button data-c="fold" class="fold" aria-label="إخفاء العدّاد أو إظهاره">${icon('next')}</button></div>
-      <button class="mr-ok" id="mrOk" aria-label="أتممت الورد">${icon('check')}</button>
+      <button class="mr-ok" id="mrOk" aria-label="أتممت الورد">${icon('check')}<span>أتممت</span></button>
     </div>
     <footer class="mr-play" id="mrPlay"><button class="mr-pp" data-a="play" aria-label="تشغيل">${icon('play')}</button><button class="mr-rd" data-a="readers"><span id="mrRd"></span>${icon('caret')}</button><button class="mr-pp mic" data-a="recite" aria-label="سمّع بصوتك">${icon('mic')}</button></footer>
     <div class="mr-shade" id="mrShade" hidden></div>
@@ -66,6 +69,11 @@ export function renderMatn(view, m, startMode, at = 0, to = 0, index = [], X = {
   const applySize = () => main.style.setProperty('--mt', st.size + 'px');
   const U = (n) => amount(m, n), spanTx = ([a, b]) => a === b ? `${one} ${arNum(a)}` : `${many} ${arNum(a)} إلى ${arNum(b)}`;
 
+  // شريط الخطة: المقدار ظاهر دائماً ويتغير بضغطة، والتبديل بين ورد اليوم والمتن كاملاً
+  const AM = poem ? [1, 2, 3, 5, 10, 15, 20] : [1, 2, 3, 4, 5, 7, 10];
+  const planBar = (p) => `<section class="mr-plan"><div class="seg"><button data-w="day" class="${!st.full && !custom && !at ? 'on' : ''}">ورد اليوم</button><button data-w="all" class="${st.full && !custom || (at && !custom) ? 'on' : ''}">المتن كاملاً</button></div>
+    <button class="mr-amt" data-w="pick" aria-expanded="${pick}"><span>أحفظ كل يوم</span><b>${U(p.per)}</b><i>${pick ? 'إغلاق' : 'تغيير'}</i></button>
+    ${pick ? `<div class="mr-pick" role="group" aria-label="المقدار اليومي">${AM.map(n => `<button data-amt="${n}" class="${n === p.per ? 'on' : ''}" aria-label="${U(n)}">${arNum(n)}</button>`).join('')}<button data-a="edit" class="tx">غيره</button></div>` : ''}</section>`;
   function paint() {
     shutTool(); stopDev(); const p = plan(), T = todayTasks(M);
     $$('.mr-tabs button').forEach(b => { const on = b.dataset.t === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
@@ -73,8 +81,8 @@ export function renderMatn(view, m, startMode, at = 0, to = 0, index = [], X = {
     if (tab === 'hifz') {
       const R = range(), t = T.find(x => x.k === 'new'), whole = R[0] === 1 && R[1] === N && !(p && !st.full && !custom && p.per >= N);
       if (!p && !custom) main.innerHTML = `<section class="mr-start"><h2>كم تحفظ كل يوم؟</h2><p>اختر المقدار فيظهر لك ورد اليوم وحده، وتأتيك المراجعة من نفسها.</p><div>${(poem ? [2, 3, 5, 10] : [1, 2, 3, 5]).map(n => `<button data-per="${n}">${U(n)}</button>`).join('')}</div><button class="mr-lnk" data-a="plan">خطة بأيام ومقدار آخر</button></section>${X.rumuzPanel && m.id === 'shatibiyya' ? X.rumuzPanel() : ''}${block(R)}`;
-      else if (p?.type === 'hifz' && t?.done && !st.full && !custom) main.innerHTML = `<section class="mr-fin"><span>${icon('check')}</span><h2>أتممت ورد اليوم</h2><p>حفظت ${spanTx(t.r)}. بارك الله لك فيه.</p><div><button class="btn primary" data-a="reciteR" data-r="${t.r.join(',')}">${icon('mic')}<span>سمّع ما حفظت</span></button>${T.some(x => x.k !== 'new' && !x.done) ? '<button class="btn" data-a="goRev">راجع القديم</button>' : ''}${p.next <= N ? '<button class="btn" data-a="more">ورد إضافي</button>' : ''}<button class="btn ghost" data-a="undo">تراجع</button></div></section>${block(t.r)}`;
-      else { main.innerHTML = `${custom ? `<p class="mr-cap">${spanTx(custom)} <button class="mr-lnk" data-a="uncustom">عد إلى ورد اليوم</button></p>` : st.full && p ? `<p class="mr-cap">المتن كاملاً <button class="mr-lnk" data-a="full">عد إلى ورد اليوم</button></p>` : p?.type === 'rev' ? '<p class="mr-cap">خطتك على هذا المتن مراجعة، ووردها في قسم «المراجعة».</p>' : ''}${block(R)}`; ok = !!t && !t.done && !whole && p?.type === 'hifz' && !custom && !st.full; }
+      else if (p?.type === 'hifz' && t?.done && !st.full && !custom) main.innerHTML = `${planBar(p)}<section class="mr-fin"><span>${icon('check')}</span><h2>أتممت ورد اليوم</h2><p>حفظت ${spanTx(t.r)}. بارك الله لك فيه.</p><div><button class="btn primary" data-a="reciteR" data-r="${t.r.join(',')}">${icon('mic')}<span>سمّع ما حفظت</span></button>${T.some(x => x.k !== 'new' && !x.done) ? '<button class="btn" data-a="goRev">راجع القديم</button>' : ''}${p.next <= N ? '<button class="btn" data-a="more">ورد إضافي</button>' : ''}<button class="btn ghost" data-a="undo">تراجع</button></div></section>${block(t.r)}`;
+      else { main.innerHTML = `${p?.type === 'hifz' ? planBar(p) : ''}${custom ? `<p class="mr-cap">${spanTx(custom)} <button class="mr-lnk" data-a="uncustom">${p ? 'عد إلى ورد اليوم' : 'عد إلى المتن'}</button></p>` : p?.type === 'rev' ? '<p class="mr-cap">خطتك على هذا المتن مراجعة، ووردها في قسم «المراجعة».</p>' : ''}${block(R)}`; ok = !!t && !t.done && !whole && p?.type === 'hifz' && !custom && !st.full; }
       if ($('#rz')) X.bindRumuz?.(main);
     } else if (tab === 'rev') {
       const L = custom ? [{ k: '', t: 'مقطع محدد', r: custom }] : p?.type === 'rev' ? T : T.filter(x => x.k !== 'new');
@@ -94,7 +102,7 @@ export function renderMatn(view, m, startMode, at = 0, to = 0, index = [], X = {
     const days = [...Array(35)].map((_, i) => addDays(now, i - 34)), e = p && endDate(p, M), reps = store.get('matnRepAll:' + m.id, 0);
     main.innerHTML = `<section class="mr-ring" style="--p:${pct}"><div><b>${arNum(pct)}٪</b><small>${arNum(next)} من ${arNum(N)}</small></div></section>
       <div class="mr-stats"><div><b>${arNum(N - next)}</b><small>بقي عليك</small></div><div><b>${arNum(streak)}</b><small>أيام متتابعة</small></div><div><b>${arNum(reps)}</b><small>مرات التكرار</small></div></div>
-      ${p ? `<p class="mr-c">${p.type === 'hifz' ? (next >= N ? 'أتممت حفظ المتن، والحمد لله.' : 'تختمه بإذن الله في') : 'تُتمّ دورة المراجعة في'} ${next >= N && p.type === 'hifz' ? '' : e ? `<b>${new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(e)}</b>` : ''}</p>` : `<p class="mr-c"><button class="btn primary" data-a="plan">ابدأ خطة ليُحسب إنجازك</button></p>`}
+      ${p ? `<p class="mr-c">${p.type === 'hifz' ? (next >= N ? 'أتممت حفظ المتن، والحمد لله.' : 'تختمه بإذن الله في') : 'تُتمّ دورة المراجعة في'} ${next >= N && p.type === 'hifz' ? '' : e ? `<b>${new Intl.DateTimeFormat(uiLoc('ar-SA-u-ca-islamic-umalqura'), { day: 'numeric', month: 'long', year: 'numeric' }).format(e)}</b>` : ''}</p>` : `<p class="mr-c"><button class="btn primary" data-a="plan">ابدأ خطة ليُحسب إنجازك</button></p>`}
       <h2 class="mr-h">آخر خمسة أسابيع</h2><div class="mr-cal">${days.map(d => { const l = logs[todayKey(d)]; return `<i class="${l?.new ? 'ok' : l ? 'half' : ''} ${todayKey(d) === todayKey() ? 'now' : ''}" title="${todayKey(d)}">${arNum(d.getDate())}</i>`; }).join('')}</div>
       <h2 class="mr-h">الأبواب</h2><div class="mr-secs">${m.sections.map((s, i) => { const L = items.filter(x => x.si === i), a = L[0]?.i || 1, z = L.at(-1)?.i || 1, k = Math.max(0, Math.min(z, next) - a + 1), q = L.filter(x => best[x.i]).length; return `<button data-sec="${a},${z}"><span><b>${esc(s.title)}</b><small>${U(L.length)}${q ? `، سمّعت ${arNum(q)}` : ''}</small></span><i style="--w:${Math.round(k / Math.max(1, L.length) * 100)}%"></i>${k >= L.length ? icon('check') : ''}</button>`; }).join('')}</div>`;
   }
@@ -123,6 +131,8 @@ export function renderMatn(view, m, startMode, at = 0, to = 0, index = [], X = {
   main.addEventListener('click', (e) => {
     const b = e.target.closest('button'), h = e.target.closest('[data-h]');
     if (h) { st.hide = +h.dataset.h; save(); applyHide(); return; }
+    if (b?.dataset.w) { const w = b.dataset.w; if (w === 'pick') pick = !pick; else { st.full = w === 'all'; custom = null; at = 0; save(); } paint(); if (w !== 'pick') scrollTo(0, 0); return; }
+    if (b?.dataset.amt) { const n = +b.dataset.amt, fin = planDone(plan(), todayKey()); setPer(m.id, n); pick = false; st.full = false; custom = null; at = 0; save(); paint(); scrollTo(0, 0); toast(fin ? `صار مقدارك ${U(n)}، من وردك القادم` : `صار وردك اليوم ${U(n)}`); return; }
     if (b?.dataset.per) { quickPlan(M, +b.dataset.per); st.full = false; save(); paint(); scrollTo(0, 0); toast('بدأت خطتك. هذا وردك اليوم'); return; }
     if (b?.dataset.rv != null && b.dataset.rv !== undefined && 'rv' in b.dataset) { const t = todayTasks(M).find(x => x.k === b.dataset.rv); if (t) { $$('.mr-rev button').forEach(x => x.classList.toggle('on', x === b)); $$('.mr-text, .mr-pill', main).forEach(x => x.remove()); $$('section[id^=sec]', main).forEach(x => x.remove()); main.insertAdjacentHTML('beforeend', block(t.r)); main.dataset.rv = t.k; $('#mrOk').hidden = t.done; applyHide(); } return; }
     if (b?.dataset.sec) { custom = b.dataset.sec.split(',').map(Number); tab = 'hifz'; paint(); scrollTo(0, 0); return; }
@@ -157,9 +167,13 @@ export function renderMatn(view, m, startMode, at = 0, to = 0, index = [], X = {
 
   // ---------- القائمة والأوامر ----------
   function menu() {
-    const p = plan(), full = st.full || !p, el = document.createElement('section'); el.className = 'mr-sheet mr-menu';
-    const L = [['hidePlayer', st.noPlayer ? 'إظهار المشغّل الصوتي' : 'إخفاء المشغّل الصوتي', 'play'], p && ['full', full ? 'عرض ورد اليوم فقط' : 'عرض المتن كاملاً', 'eye'], ['size', 'تعديل حجم الخط', 'expand'], p && ['today', 'تغيير ورد اليوم', 'plus'], p ? ['edit', 'تعديل الخطة', NOTE] : ['plan', 'إنشاء خطة', 'plus'], p && ['drop', 'حذف الخطة', 'trash'], ['find', 'بحث داخل المتن', 'search'], ['info', 'عن المتن ومصدره', 'info']].filter(Boolean);
-    el.innerHTML = `<div class="mr-grab"></div>${L.map(([a, t, ic]) => `<button data-a="${a}">${ic.startsWith('<') ? ic : icon(ic)}<span>${t}</span></button>`).join('')}`; sheet(null, false); $('.mr').append(el); shade.hidden = false;
+    const p = plan(), el = document.createElement('section'); el.className = 'mr-sheet mr-menu';
+    const tile = ([a, t, ic]) => `<button data-a="${a}">${ic.startsWith('<') ? ic : icon(ic)}<span>${t}</span></button>`, set = (h, L) => `<h3>${h}</h3><div class="mr-tiles">${L.map(tile).join('')}</div>`;
+    el.innerHTML = `<div class="mr-grab"></div>
+      ${set('خطتي', p ? [['today', 'ورد اليوم', 'book'], ['edit', 'تعديل الخطة', NOTE], ['drop', 'حذف الخطة', 'trash']] : [['plan', 'إنشاء خطة', 'plus']])}
+      ${set('المتن', [['find', 'بحث', 'search'], ['info', 'عن المتن', 'info'], ['hidePlayer', st.noPlayer ? 'إظهار الصوت' : 'إخفاء الصوت', 'music']])}
+      <h3>حجم الخط</h3><div class="mt-size big"><span>أ</span><input type="range" id="mtSize" min="16" max="38" value="${st.size}" aria-label="حجم الخط"><b>أ</b></div>`;
+    sheet(null, false); $('.mr').append(el); shade.hidden = false; $('#mtSize').oninput = (e) => { st.size = +e.target.value; save(); applySize(); };
     el.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { sheet(null, false); act(b.dataset.a, b); } };
   }
   function act(a, b) {
@@ -171,15 +185,13 @@ export function renderMatn(view, m, startMode, at = 0, to = 0, index = [], X = {
     else if (a === 'recite') recite(tab === 'done' ? [1, Math.min(N, 5)] : (() => { const V = $$('.mr-v', main).map(x => +x.dataset.i); return V.length && V.length <= 40 ? [V[0], V.at(-1)] : [st.cur || 1, Math.min(N, (st.cur || 1) + (poem ? 9 : 2))]; })());
     else if (a === 'reciteR') recite(b.dataset.r.split(',').map(Number));
     else if (a === 'hidePlayer') { st.noPlayer = !st.noPlayer; player?.pause(); stopDev(); save(); paintPlay(); }
-    else if (a === 'full') { st.full = !st.full; custom = null; at = 0; save(); tab = 'hifz'; paint(); scrollTo(0, 0); }
     else if (a === 'uncustom') { custom = null; at = 0; paint(); scrollTo(0, 0); }
     else if (a === 'goRev') { tab = 'rev'; paint(); scrollTo(0, 0); }
     else if (a === 'more') { setToday(M, p.next, p.per); paint(); scrollTo(0, 0); }
     else if (a === 'undo') { markPlan(M, 'new'); paint(); }
     else if (a === 'plan') newPlan(index, m.id, () => { st.full = false; save(); custom = null; at = 0; if (plan()?.type === 'rev') tab = 'rev'; paint(); scrollTo(0, 0); });
-    else if (a === 'edit') newPlan(index, m.id, () => { paint(); scrollTo(0, 0); }, p);
-    else if (a === 'drop') { if (confirm(`حذف خطة «${m.title}» وسجلّها؟`)) { dropPlan(m.id); paint(); toast('حُذفت الخطة'); } }
-    else if (a === 'size') { const d = modal('حجم الخط', `<div class="mt-size big"><span>أ</span><input type="range" id="mtSize" min="16" max="38" value="${st.size}" aria-label="حجم الخط"><b>أ</b></div>`); d.el.classList.add('low'); $('#mtSize').oninput = (e) => { st.size = +e.target.value; save(); applySize(); }; }
+    else if (a === 'edit') newPlan(index, m.id, () => { st.full = false; save(); custom = null; at = 0; pick = false; tab = plan()?.type === 'rev' ? 'rev' : 'hifz'; paint(); scrollTo(0, 0); }, p);
+    else if (a === 'drop') { if (confirm(tr(`حذف خطة «${m.title}» وسجلّها؟`))) { dropPlan(m.id); st.full = false; save(); custom = null; at = 0; tab = 'hifz'; paint(); scrollTo(0, 0); toast('حُذفت الخطة'); } }
     else if (a === 'today') { let n = p.tmp?.d === todayKey() ? p.tmp.n : p.per; const d = modal('تغيير ورد اليوم', `<form id="mrTd" class="pl-form"><label>أبدأ من رقم<input type="number" id="mrTf" min="1" max="${N}" value="${Math.min(N, p.type === 'hifz' && planDone(p, todayKey()) ? p.log[todayKey()].new[0] : p.next)}" inputmode="numeric"></label><div class="pl-step"><span>مقدار اليوم</span><button type="button" class="btn sm" data-s="-1" aria-label="أقل">${icon('minus')}</button><b id="mrTn">${U(n)}</b><button type="button" class="btn sm" data-s="1" aria-label="أكثر">${icon('plus')}</button></div><p class="small muted">التغيير لهذا اليوم وحده، وتبقى خطتك كما هي.</p><button class="btn primary" type="submit">${icon('check')}<span>غيّر</span></button></form>`); $('#mrTd').onclick = (e) => { const s = e.target.closest('[data-s]'); if (s) { n = Math.max(1, Math.min(100, n + +s.dataset.s)); $('#mrTn').textContent = U(n); } }; $('#mrTd').onsubmit = (e) => { e.preventDefault(); setToday(M, +$('#mrTf').value || 1, n); d.close(); st.full = false; custom = null; at = 0; save(); tab = p.type === 'rev' ? 'rev' : 'hifz'; paint(); scrollTo(0, 0); }; }
     else if (a === 'find') { const d = modal('بحث داخل المتن', `<label class="mt-search">${icon('search')}<input type="search" id="mtFind" placeholder="كلمة أو أكثر"></label><div class="mr-find" id="mrF"></div><h4>الأبواب</h4><div class="mr-find">${m.sections.map((s, i) => { const L = items.filter(x => x.si === i); return L.length ? `<button data-go="${L[0].i},${L.at(-1).i}"><b>${esc(s.title)}</b></button>` : ''; }).join('')}</div>`); $('#mtFind').oninput = (e) => { const q = normAr(e.target.value).trim(); $('#mrF').innerHTML = q.length < 2 ? '' : items.filter(x => normAr(x.p.join(' ')).includes(q)).slice(0, 30).map(x => `<button data-go="${x.i},${x.i}"><small>${arNum(x.i)}</small><span>${esc(x.p.join(' * ').slice(0, 130))}</span></button>`).join('') || '<p class="muted">لا نتيجة.</p>'; }; d.body.onclick = (e) => { const g = e.target.closest('[data-go]'); if (g) { const [x, y] = g.dataset.go.split(',').map(Number); custom = x === y ? [Math.max(1, x - 2), Math.min(N, x + 2)] : [x, y]; tab = 'hifz'; d.close(); paint(); scrollTo(0, 0); if (x === y) $(`.mr-v[data-i="${x}"]`, main)?.classList.add('say'); } }; }
     else if (a === 'info') modal(m.title, `<p>${esc(m.full)}</p><p>${esc(arNum(m.author))}</p><p class="muted">${U(N)}، ${arNum(m.sections.length)} باباً، ${DIA[m.dia] || ''}</p><p class="small muted">المصدر: ${esc(m.source)}.${hasAudio ? ' التسجيلات بأصوات قرّائها من أرشيف الإنترنت والألوكة، وتُشغَّل من مصادرها.' : ''}${m.sharh ? `<br>الشرح: ${esc(m.sharh.scope)}` : ''}</p>`);
@@ -259,7 +271,11 @@ function mountPlayer(m, st, save, bodyEl, alive, onState) {
     if (audio.duration) $('#mpSeek').value = Math.round(audio.currentTime / audio.duration * 1000);
   });
   audio.addEventListener('waiting', () => { if (alive()) $('#mpStatus').textContent = 'جارٍ التحميل…'; });
-  audio.addEventListener('playing', () => { const tr = tracks()[st.track]; $('#mpStatus').textContent = `${reader().reader} — ${tr.t}`; });
+  // شاشة القفل
+  let quiet = 0; const keys = { play: () => audio.play().catch(() => {}), pause: () => audio.pause(), next: () => load(st.track + 1, true), prev: () => load(st.track - 1, true), stop: () => { audio.pause(); clearTimeout(quiet); ended(keys); } };
+  const tell = (on) => { const tr = tracks()[st.track]; playing({ title: tracks().length > 1 ? `${m.title}، ${tr.t}` : m.title, sub: reader().reader, on }, keys); };
+  audio.addEventListener('playing', () => { const tr = tracks()[st.track]; if ($('#mpStatus')) $('#mpStatus').textContent = `${reader().reader} — ${tr.t}`; clearTimeout(quiet); tell(true); });
+  audio.addEventListener('pause', () => { clearTimeout(quiet); quiet = setTimeout(() => { if (alive() && audio.paused) tell(false); }, 900); });
   audio.addEventListener('ended', () => { if (st.loop) { audio.currentTime = 0; audio.play(); } else if (st.track < tracks().length - 1) load(st.track + 1, true); });
   audio.addEventListener('error', () => {
     if (!alive() || !audio.src) return;
@@ -271,7 +287,7 @@ function mountPlayer(m, st, save, bodyEl, alive, onState) {
     name: () => reader().reader, fresh: () => !audio.src, playing: () => !audio.paused, toggle: () => $('#mpPlay').click(), has: (sec) => tracks().some(tr => tr.sec === sec),
     pause: () => audio.pause(),
     section: (s) => { const i = tracks().findIndex(tr => tr.sec === s); if (i >= 0) load(i, true); },
-    destroy: () => { audio.pause(); audio.removeAttribute('src'); audio.load(); },
+    destroy: () => { audio.pause(); clearTimeout(quiet); ended(keys); audio.removeAttribute('src'); audio.load(); },
   };
 }
 

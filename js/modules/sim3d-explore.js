@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import * as ARC from './sim3d-arch.js';
 import { cityGround } from './sim3d-fx.js';
 import { crowdFrom } from './sim3d-assets.js';
+import { realCrowd } from './sim3d-crowd.js';
 import { sites } from './sim3d-sites.js';
 import { CATS, PLACES, GATES, STREETS, SERVICES, UMRAH, TOUR, FLOORS, MASA, WALKS, CINE, QUIZ, FAQ, CHECK, LINKS } from '../data/makkah.js';
 
@@ -191,7 +192,7 @@ function buildRealCity(scene, K) {
   const lamps = ARC.lampPosts(scene, lp);
   // حركة المصلين في الساحات أمام الأبواب
   if (K.crowd) {
-    const n = K.plazaN || 260, C = K.crowd(scene, n, { mixed: true, walk: true }), big = gates.filter(g => g.big), r = rng(11);
+    const n = K.plazaN || 260, C = K.crowd(scene, n, { mixed: true, walk: true, mix: { mi: .34, f: .38, th: .28 } }), big = gates.filter(g => g.big), r = rng(11);
     const pp = Array.from({ length: n }, (_, i) => { const g = big[i % big.length]; return { g, d: 10 + r() * 70, s: (r() - .5) * 62, v: (r() < .6 ? -1 : 1) * (.9 + r() * .5) }; });
     out.upd = (dt) => { pp.forEach((p, i) => { p.d += p.v * dt; if (p.d < 9) { p.d = 9; p.v *= -1; } if (p.d > 82) { p.d = 82; p.v *= -1; } const { g } = p, k = Math.min(1, p.d / 40), s = p.s * (.35 + .65 * k), x = g.x + g.dx * p.d - g.dz * s, z = g.z + g.dz * p.d + g.dx * s, w = Math.sign(p.v); C.set(i, x, H(x, z) + .02, z, Math.atan2(-g.dx * w, -g.dz * w)); }); C.commit(); };
   }
@@ -357,7 +358,7 @@ export function mountExplore(k) {
   {
     for (const [id, [x, z, y, rot]] of Object.entries(BUS)) { const v = V3(x, real ? y : 0, z); EXTRA[id] = v; ARC.busStation(eng.scene, v, byBus(id), { canvasTex, rot }); }
     // منتظرون عند المحطات
-    const ids = Object.keys(BUS), per = 12, C = GL.person ? crowdFrom(GL.person, ids.length * per, { mixed: true, quality: 'low' }) : null;
+    const ids = Object.keys(BUS), per = 12, C = GL.crowd ? realCrowd(GL.crowd, ids.length * per, { mix: { mi: .3, f: .4, th: .3 }, quality: 'low' }) : GL.person ? crowdFrom(GL.person, ids.length * per, { mixed: true, quality: 'low' }) : null;
     if (C) { eng.scene.add(C.mesh, ...C.extra); const r = rng(11); ids.forEach((id, i) => { const v = EXTRA[id], a = BUS[id][3]; for (let j = 0; j < per; j++) { const lx = -14 + r() * 28, lz = -3.9 + r() * 3.2; C.set(i * per + j, v.x + lx * Math.cos(a) + lz * Math.sin(a), v.y + .23, v.z - lx * Math.sin(a) + lz * Math.cos(a), a + Math.PI + (r() - .5) * 2, .93 + r() * .12); } }); C.commit(); }
   }
   function byBus(id) { return PLACES.find(p => p.id === id).name; }
@@ -658,16 +659,17 @@ export function mountExplore(k) {
   // مع مشاهدة الشخص: السرعة الحقيقية (م/ث) بدل الزمن المختصر للمخطط؛ ويُبطئ عند الحجر الأسود ليشير بهدوء
   function paceOf(tr) {
     const s = trainerState();
-    if (tr.kind === 'tawaf') return s.f < .03 ? LAP.tawaf * .03 / 4.2 : LAP.tawaf * (s.lap <= 3 ? 1.9 : 1.2) / (Math.PI * 2 * 16.8);
+    if (tr.kind === 'tawaf') return s.f < .03 ? LAP.tawaf * .03 / 4.2 : LAP.tawaf * (s.lap <= 3 && !me.fem ? 1.9 : 1.2) / (Math.PI * 2 * 16.8);
     const go = Math.floor(s.laps) % 2 === 0, z = THREE.MathUtils.lerp(go ? MASA.SAFA : MASA.MARWA, go ? MASA.MARWA : MASA.SAFA, s.f);
-    return LAP.sai * (z < MASA.G1 && z > MASA.G2 ? 2.3 : 1.2) / Math.abs(MASA.SAFA - MASA.MARWA);
+    return LAP.sai * (z < MASA.G1 && z > MASA.G2 && !me.fem ? 2.3 : 1.2) / Math.abs(MASA.SAFA - MASA.MARWA);
   }
   function newTrainer(kind) { trainer = { kind, t: 0, run: false, speed: store.get('xpSpeed', 1), watch: false, lastLap: 1, hint: '' }; }
+  const g_ = (m, f) => (me.fem ? f : m);
   function stopTrainer() { if (!trainer) return; trainer.run = false; if (trainer.watch) setWatch(false); }
   function setWatch(on) {
     if (!trainer) return;
     trainer.watch = on;
-    me.root.visible = on; eng.subject = on ? me : null;
+    me.root.visible = on; eng.subject = on ? me : null; eng.scene.userData.hero = on ? me.root.position : null; eng.scene.userData.cam = eng.camera;
     me.setOutfit?.(trainer.kind === 'tawaf' ? 'idtiba' : 'ihram');
     if (on) { highlight(null); showLabel(null); eng.camView = 'near'; setMode('guided'); placeTrainee(); eng.camera.position.copy(me.root.position).add(V3(3, 3, 6)); eng.orbit.target.copy(me.root.position).setY(1.4); }
     else { setMode('orbit'); fly(trainer.kind === 'tawaf' ? viewOf(byId.mataf) : viewOf(byId['masa-floors']), 1.8); }
@@ -694,17 +696,18 @@ export function mountExplore(k) {
     const s = trainerState(), tr = trainer;
     if (tr.kind === 'tawaf') {
       if (s.done) return ['تمّ الطواف', 'أكملت سبعة أشواط. توجّه إلى مقام إبراهيم لصلاة ركعتي الطواف، ثم اشرب من زمزم.'];
-      if (s.f < .035) return ['محاذاة الحجر الأسود', 'يستقبله ويشير إليه بيده اليمنى ويقول: الله أكبر — ثم يبدأ الشوط.'];
-      if (Math.abs(s.f - fYam) < .03) return ['الركن اليماني', 'يستلمه بيده إن تيسّر بلا تقبيل، ولا يشير إليه إن لم يتيسّر.'];
+      if (s.f < .035) return ['محاذاة الحجر الأسود', g_('يستقبله ويشير إليه بيده اليمنى ويقول: الله أكبر — ثم يبدأ الشوط.', 'تستقبله وتشير إليه بيدها اليمنى وتقول: الله أكبر — ثم تبدأ الشوط.')];
+      if (Math.abs(s.f - fYam) < .03) return ['الركن اليماني', g_('يستلمه بيده إن تيسّر بلا تقبيل، ولا يشير إليه إن لم يتيسّر.', 'تستلمه بيدها إن تيسّر بلا مزاحمة ولا تقبيل، ولا تشير إليه إن لم يتيسّر.')];
       if (s.f > fYam) return ['بين الركنين', 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ'];
-      if (s.f > .3 && s.f < .55) return ['من وراء حجر إسماعيل', 'يطوف من خارج حجر إسماعيل؛ فهو من الكعبة.'];
+      if (s.f > .3 && s.f < .55) return ['من وراء حجر إسماعيل', g_('يطوف من خارج حجر إسماعيل؛ فهو من الكعبة.', 'تطوف من خارج حجر إسماعيل؛ فهو من الكعبة.')];
+      if (me.fem) return ['مشي معتاد', 'لا رَمَل على المرأة: تمشي مشيها المعتاد وتذكر الله وتدعو بما تيسّر.'];
       return [s.lap <= 3 ? 'رَمَل' : 'مشي معتاد', s.lap <= 3 ? 'يُسرع الرجل مع تقارب الخطى في الأشواط الثلاثة الأولى، ويذكر الله ويدعو بما تيسّر.' : 'يمشي مشياً معتاداً ويذكر الله ويدعو بما تيسّر.'];
     }
-    if (s.done) return ['تمّ السعي عند المروة', 'أكملت سبعة أشواط وانتهيت عند المروة. بقي الحلق أو التقصير.'];
+    if (s.done) return ['تمّ السعي عند المروة', g_('أكملت سبعة أشواط وانتهيت عند المروة. بقي الحلق أو التقصير.', 'أكملتِ سبعة أشواط وانتهيتِ عند المروة. بقي التقصير قدر أنملة.')];
     const go = Math.floor(s.laps) % 2 === 0, z = go ? THREE.MathUtils.lerp(MASA.SAFA, MASA.MARWA, s.f) : THREE.MathUtils.lerp(MASA.MARWA, MASA.SAFA, s.f);
-    if (s.f < .04) return [go ? 'على الصفا' : 'على المروة', 'يستقبل القبلة ويرفع يديه، فيوحّد الله ويكبّره ويدعو.'];
-    if (z < MASA.G1 && z > MASA.G2) return ['بين العلمين الأخضرين', 'يُسرع الرجل في هذه المسافة، والمرأة تمشي مشياً معتاداً.'];
-    return [go ? 'من الصفا إلى المروة' : 'من المروة إلى الصفا', 'يمشي ويذكر الله ويدعو بما تيسّر.'];
+    if (s.f < .04) return [go ? 'على الصفا' : 'على المروة', g_('يستقبل القبلة ويرفع يديه، فيوحّد الله ويكبّره ويدعو.', 'تستقبل القبلة وترفع يديها، فتوحّد الله وتكبّره وتدعو.')];
+    if (z < MASA.G1 && z > MASA.G2) return ['بين العلمين الأخضرين', g_('يُسرع الرجل في هذه المسافة، والمرأة تمشي مشياً معتاداً.', 'الإسراع هنا للرجال، والمرأة تمشي مشيها المعتاد.')];
+    return [go ? 'من الصفا إلى المروة' : 'من المروة إلى الصفا', g_('يمشي ويذكر الله ويدعو بما تيسّر.', 'تمشي وتذكر الله وتدعو بما تيسّر.')];
   }
   function trainerSVG() {
     const s = trainerState(), tr = trainer;
@@ -1033,7 +1036,7 @@ export function mountExplore(k) {
     const at = (q) => { if (ring) return q * L; const u = q / (pts.length - 1); return lens[Math.round(u * 400)]; };
     walk = { w, c, L, stops: w.s.map(x => ({ d: at(x[0]), n: x[1], t: x[2] })), i: 0, d: 0, hold: true, sp: store.get('xpPace', 1), ph: 0, cam: null, y: 0 };
     walk.h = heightsAlong(c);
-    me.root.visible = true; me.setOutfit?.(ring ? 'idtiba' : 'ihram'); highlight(null); showLabel(null); clearAt(null);
+    me.root.visible = true; eng.scene.userData.cam = eng.camera; me.setOutfit?.(ring ? 'idtiba' : 'ihram'); highlight(null); showLabel(null); clearAt(null);
     setMode('orbit'); eng.fly = null; $('#xpTour').hidden = true; walkPose(0, true); walkStop(); host.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   // ارتفاع الأرض أو الطريق على طول المسار: يُحسب مرة عند بدء الجولة
