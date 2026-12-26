@@ -20,7 +20,7 @@ const methodParams = (m) => ({
 
 export function getLocation() {
   const saved = store.get('location');
-  if (saved) return saved;
+  if (Number.isFinite(saved?.lat) && Number.isFinite(saved?.lng)) return saved;
   const c = CITIES[0];
   return { name: c[0], country: c[2], lat: c[3], lng: c[4], tz: c[5], method: c[6] };
 }

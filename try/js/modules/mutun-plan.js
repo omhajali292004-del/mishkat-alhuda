@@ -102,7 +102,7 @@ export function newPlan(index, id, done, edit = null) {
     <div class="seg" id="plT"><button type="button" data-t="hifz">${icon('book')}حفظ جديد</button><button type="button" data-t="rev">${icon('repeat')}مراجعة</button></div>
     <label>المتن<select id="plM">${F.map(f => `<optgroup label="${esc(f)}">${index.filter(m => m.field === f).sort((a, b) => a.count - b.count).map(m => `<option value="${m.id}">${esc(m.title)} (${arNum(m.count)})</option>`).join('')}</optgroup>`).join('')}</select></label>
     <div class="pl-step"><span>المقدار في اليوم</span><button type="button" class="btn sm" data-s="-1" aria-label="أقل">${icon('minus')}</button><b id="plP"></b><button type="button" class="btn sm" data-s="1" aria-label="أكثر">${icon('plus')}</button></div>
-    <label id="plFr">أبدأ من رقم<input type="number" id="plS" min="1" value="1" inputmode="numeric"></label>
+    <label id="plFr">أبدأ من رقم<input type="text" data-num autocomplete="off" id="plS" min="1" value="1" inputmode="numeric"></label>
     <fieldset><legend>أيام الورد</legend><div class="pl-days">${DAYS.map((d, i) => `<button type="button" class="chip sm" data-w="${i}">${d}</button>`).join('')}</div></fieldset>
     <p class="pl-end" id="plE" aria-live="polite"></p>
     <button class="btn primary" type="submit">${icon('check')}<span>${edit ? 'احفظ التعديل' : 'ابدأ الخطة'}</span></button></form>`);

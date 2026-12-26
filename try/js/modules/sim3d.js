@@ -188,7 +188,7 @@ class Engine {
   }
   dispose() {
     this.running = false; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.fp.enable(false);
-    this.clear(); this.post?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
+    this.clear(); this.post?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
 }
 

@@ -74,7 +74,7 @@ export async function mount(view) {
           <b id="tJuzV" class="small"></b></div>
         <div class="field" style="margin-top:10px">اتجاه الحفظ
           <div class="chips"><button class="chip" data-dir="fromNas">من سورة الناس</button><button class="chip" data-dir="fromBaqara">من سورة البقرة</button></div></div>
-        <label class="field" style="margin-top:10px">عدد الأسئلة<input type="number" id="tCount" min="1" max="50" value="${cfg.count}"></label>
+        <label class="field" style="margin-top:10px">عدد الأسئلة<input type="text" data-num autocomplete="off" inputmode="numeric" id="tCount" min="1" max="50" value="${cfg.count}"></label>
         <label class="row small" style="margin-top:10px"><input type="checkbox" id="tHidden" ${cfg.hidden ? 'checked' : ''}> إخفاء النص حتى أتلوه (اختبار حقيقي)</label>
         <label class="row small"><input type="checkbox" id="tAuto" ${cfg.autoNext ? 'checked' : ''}> الانتقال التلقائي للسؤال التالي</label>
         <button class="btn primary" id="tGo" style="margin-top:12px;width:100%">${esc(t('start'))}</button>

@@ -14,6 +14,19 @@ export const store = {
   del(k) { try { localStorage.removeItem(NS + k); } catch {} },
 };
 
+// ---------- خانات الأرقام ----------
+// تقبل الأرقام العربية والإنجليزية، وتحذف الفواصل والحروف، وتلتزم بالحد الأدنى والأعلى
+export const latin = (s) => String(s).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 1776).replace(/٫/g, '.');
+document.addEventListener('input', (e) => {
+  const el = e.target; if (!el.matches?.('input[data-num]')) return;
+  const clean = (x) => { let v = latin(x).replace(/[^\d.-]/g, ''); v = (+el.min < 0 && v[0] === '-' ? '-' : '') + v.replace(/-/g, ''); if (el.inputMode !== 'decimal') return v.replace(/\./g, ''); const i = v.indexOf('.'); return i < 0 ? v : v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, ''); };
+  const v = clean(el.value); if (v === el.value) return; const at = clean(el.value.slice(0, el.selectionStart ?? el.value.length)).length; el.value = v; try { el.setSelectionRange(at, at); } catch { /* لا مؤشر */ }
+}, true);
+document.addEventListener('change', (e) => {
+  const el = e.target; if (!el.matches?.('input[data-num]') || el.value === '' || isNaN(+el.value)) return;
+  const n = +el.value, lo = el.min === '' ? -Infinity : +el.min, hi = el.max === '' ? Infinity : +el.max, k = Math.min(hi, Math.max(lo, n)); if (k !== n) { el.value = k; el.dispatchEvent(new Event('input', { bubbles: true })); }
+}, true);
+
 // ---------- جلب البيانات ----------
 const mem = new Map();
 /** يجلب ملف JSON محلياً من مجلد data مع ذاكرة داخلية */
@@ -87,8 +100,11 @@ export function modal(title, bodyHtml, { wide = false } = {}) {
   wrap.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <header><h3>${esc(title)}</h3><button class="icon-btn" data-x aria-label="close">${icon('x')}</button></header>
     <div class="modal-body">${bodyHtml}</div></div>`;
+  // ضغطات سريعة على الزر نفسه تفتح نافذة واحدة لا نوافذ متراكبة
+  const top = [...document.querySelectorAll('.modal-wrap')].pop(); if (top?._t === title && Date.now() - top._at < 700) top._close();
   const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
+  wrap._t = title; wrap._at = Date.now(); wrap._close = close;
   wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-x]')) close(); });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(wrap);

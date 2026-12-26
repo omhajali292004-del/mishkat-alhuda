@@ -58,7 +58,7 @@ export async function mount(view, ctx = {}) {
       <button class="btn sm" data-d="-10">−١٠</button><button class="btn sm" data-d="-1">−١</button>
       <button class="btn sm primary" id="atPlay">${icon('play')}<span>تشغيل الزمن</span></button>
       <button class="btn sm" data-d="1">+١</button><button class="btn sm" data-d="10">+١٠</button>
-      <label class="row small">السنة <input type="number" id="atYin" min="${MIN}" max="${MAX}" style="width:90px"></label>
+      <label class="row small">السنة <input type="text" data-num autocomplete="off" inputmode="text" id="atYin" min="${MIN}" max="${MAX}" style="width:90px"></label>
       <span class="spacer"></span>
       <input type="search" id="atFind" placeholder="ابحث: البخاري، بدر، عمر بن عبد العزيز…" style="width:240px">
     </div>

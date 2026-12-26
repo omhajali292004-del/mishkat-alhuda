@@ -41,10 +41,10 @@ export async function mount(view) {
       <div class="chips" id="mSex"><button class="chip" data-sex="m">رجل</button><button class="chip" data-sex="f">امرأة</button></div>
       <h3 style="margin-top:14px">٢. التركة <small class="muted">(اختياري)</small></h3>
       <div class="mir-money">
-        <label>إجمالي التركة<input type="number" min="0" step="any" id="mEst" inputmode="decimal"></label>
-        <label>تكاليف التجهيز والدفن<input type="number" min="0" step="any" id="mFun" inputmode="decimal"></label>
-        <label>الديون<input type="number" min="0" step="any" id="mDebt" inputmode="decimal"></label>
-        <label>الوصية لغير وارث<input type="number" min="0" step="any" id="mWill" inputmode="decimal"></label>
+        <label>إجمالي التركة<input type="text" data-num autocomplete="off" min="0" step="any" id="mEst" inputmode="decimal"></label>
+        <label>تكاليف التجهيز والدفن<input type="text" data-num autocomplete="off" min="0" step="any" id="mFun" inputmode="decimal"></label>
+        <label>الديون<input type="text" data-num autocomplete="off" min="0" step="any" id="mDebt" inputmode="decimal"></label>
+        <label>الوصية لغير وارث<input type="text" data-num autocomplete="off" min="0" step="any" id="mWill" inputmode="decimal"></label>
         <label>العملة<input id="mCur" maxlength="12"></label>
       </div>
       <h3 style="margin-top:14px">٣. الورثة الأحياء</h3>
@@ -71,7 +71,7 @@ export async function mount(view) {
         const m = META[k], v = st.heirs[k] || 0;
         return m.mx === 1
           ? `<label class="mir-h ${v ? 'on' : ''}"><input type="checkbox" data-k="${k}" ${v ? 'checked' : ''}> ${esc(m.one)}</label>`
-          : `<div class="mir-h ${v ? 'on' : ''}"><span>${esc(m.many)}</span><div class="stepper"><button type="button" data-dec="${k}" aria-label="إنقاص">−</button><input type="number" min="0" max="${m.mx}" value="${v}" data-k="${k}" aria-label="${esc(m.many)}"><button type="button" data-inc="${k}" aria-label="زيادة">+</button></div></div>`;
+          : `<div class="mir-h ${v ? 'on' : ''}"><span>${esc(m.many)}</span><div class="stepper"><button type="button" data-dec="${k}" aria-label="إنقاص">−</button><input type="text" data-num autocomplete="off" inputmode="numeric" min="0" max="${m.mx}" value="${v}" data-k="${k}" aria-label="${esc(m.many)}"><button type="button" data-inc="${k}" aria-label="زيادة">+</button></div></div>`;
       }).join('')}</fieldset>`;
     }).join('');
   }

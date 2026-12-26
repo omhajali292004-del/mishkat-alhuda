@@ -21,7 +21,7 @@ export function mountRecite(box, m, { sec = 0, from: from0 = 0, n: n0 = 0, onExi
   box.innerHTML = `<div class="card rc">
     <div class="rc-set">
       <label>الباب<select id="rcSec">${m.sections.map((s, i) => `<option value="${i}" ${i === sec ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select></label>
-      <label>من ${poem ? 'البيت' : 'الفقرة'}<input type="number" id="rcFrom" min="1" max="${items.length}" value="${from}" inputmode="numeric"></label>
+      <label>من ${poem ? 'البيت' : 'الفقرة'}<input type="text" data-num autocomplete="off" id="rcFrom" min="1" max="${items.length}" value="${from}" inputmode="numeric"></label>
       <label>عدد ال${ones}<select id="rcN">${[...new Set([1, 3, 5, 10, 15, 20, 30, st.n])].sort((a, b) => a - b).map(x => `<option value="${x}" ${x === st.n ? 'selected' : ''}>${arNum(x)}</option>`).join('')}</select></label>
     </div>
     <div class="seg rc-mode"><button data-m="voice" ${SR ? '' : 'disabled'}>${icon('mic')}بصوتي</button><button data-m="self">${icon('eye')}تسميع ذاتي</button></div>

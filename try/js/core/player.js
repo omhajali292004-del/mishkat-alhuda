@@ -46,7 +46,7 @@ async function fetchTiming(r, s) {
       if (!m[1]) throw new Error('no timing');
       store.set(lsKey, m);
       return m;
-    } catch (e) { lastErr = e; await new Promise(res => setTimeout(res, 600 * (attempt + 1))); }
+    } catch (e) { lastErr = e; if (!navigator.onLine) break; await new Promise(res => setTimeout(res, 600 * (attempt + 1))); }
   }
   throw lastErr;
 }
@@ -87,6 +87,21 @@ async function surahUrl(r, s) {
 }
 
 // ---------- التشغيل ----------
+/** انقطع النت أو تعذّر الملف: يعود الزر إلى «تشغيل»، والضغط عليه يعيد المحاولة من الموضع نفسه */
+let broke = false, resumeAt = 0, told = 0;
+function failed(e) {
+  if (e?.name === 'AbortError') return;   // ضغطة أسرع ألغت التي قبلها
+  if (e?.name === 'NotAllowedError') return updateUi();
+  if (!broke) resumeAt = opts.mode === 'surah' ? audio.currentTime || resumeAt : 0;
+  broke = true; clearSeekWait(); audio.pause(); updateUi(); tell(false);
+  if (Date.now() - told > 2500) { told = Date.now(); toast(navigator.onLine ? 'تعذّر تشغيل الصوت. اضغط زر التشغيل للمحاولة مرة أخرى' : 'انقطع النت. إذا رجع فاضغط زر التشغيل'); }
+}
+function retry() {
+  const p = resumeAt; broke = false; resumeAt = 0; audio.removeAttribute('src');
+  if (p > 1) audio.addEventListener('loadedmetadata', () => { audio.currentTime = p; }, { once: true });
+  playCurrent();
+}
+function toggle() { if (broke || audio.error) return retry(); audio.paused ? audio.play().catch(failed) : audio.pause(); updateUi(); }
 /** سورة لم تُنشر بصوت هذا القارئ: ننبّه ولا نشغّل غيره بدلاً عنه */
 function missing(r, s) { if (!r.miss?.includes(s)) return false; stop(); toast(`سورة ${SURAHS[s - 1]} غير متوفرة بصوت الشيخ ${r.name}. اختر قارئاً آخر لها.`); return true; }
 /**
@@ -103,13 +118,14 @@ export async function playRange(s, a1, a2, { ayahRepeat = 1, rangeRepeat = 1, to
   a2 = toEndOfSurah ? max : Math.min(a2 || a1, max);
   const my = ++gen;
   if (r.timed) {
-    let tm;
+    let tm; const slow = setTimeout(() => { if (my === gen) toast('جارٍ تجهيز التلاوة…'); }, 500);
     try { tm = await timingFor(r, s); }
     catch {
       // لا نشغّل السورة من أولها بصمت؛ فهذا ما كان يُظهر القارئ وكأنه يبدأ من موضع خاطئ
       if (my === gen) toast('تعذّر جلب توقيت آيات هذا القارئ (تحقق من الاتصال). اضغط زر التشغيل مجدداً للمحاولة.');
       return;
     }
+    finally { clearTimeout(slow); }
     if (my !== gen) return; // طلب أحدث ألغى هذا الطلب
     queue = [];
     const url = surahFile(r, s);
@@ -146,7 +162,8 @@ export async function playSurah(s) {
     await audio.play();
     show();
   } catch (e) {
-    toast(e.message || 'تعذّر تشغيل التلاوة');
+    if (my !== gen || e.name === 'AbortError') return;
+    queue[0]?.s ? (show(), failed(e)) : toast(e.message || 'تعذّر تشغيل التلاوة');
   }
 }
 
@@ -184,7 +201,7 @@ function playTimed(it) {
     // تحقق من أن المتصفح وصل فعلاً إلى بداية الآية؛ وإلا نعيد القفز (حتى مرتين)
     if (Math.abs(audio.currentTime - target) > 0.6 && token.tries++ < 2) { audio.currentTime = target; return; }
     clearSeekWait();
-    audio.play().catch(() => toast('تعذّر التشغيل — تحقق من الاتصال'));
+    audio.play().catch(failed);
   };
   const doSeek = () => {
     if (seekWait !== token) return;
@@ -206,6 +223,7 @@ function playTimed(it) {
 }
 
 function playCurrent() {
+  broke = false;
   const it = queue[qi];
   if (!it) return stop();
   const r = getReciter();
@@ -213,7 +231,7 @@ function playCurrent() {
   else {
     clearSeekWait();
     audio.src = it.url || ayahUrl(r, it.s, it.a);
-    audio.play().catch(() => toast('تعذّر التشغيل — تحقق من الاتصال'));
+    audio.play().catch(failed);
   }
   // تحميل مسبق
   const n = queue[qi + 1];
@@ -253,7 +271,7 @@ audio.addEventListener('timeupdate', () => {
   const p = $('#plProg');
   if (p && audio.duration) p.value = (audio.currentTime / audio.duration) * 100;
 });
-audio.addEventListener('error', () => { if (audio.src) toast('تعذّر تحميل الملف الصوتي'); });
+audio.addEventListener('error', () => { if (audio.getAttribute('src')) failed(); });
 
 export function stop() {
   gen++; clearSeekWait();
@@ -276,7 +294,7 @@ function show() {
     <select id="plRec" aria-label="القارئ" style="width:auto">${reciters.map(r => `<option value="${r.id}" ${r.id === opts.reciter ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
     <a class="btn sm" id="plDl" target="_blank" rel="noopener" download aria-label="تحميل">${icon('download')}</a>
     <button class="icon-btn" id="plClose" aria-label="إغلاق">${icon('x')}</button>`;
-  $('#plToggle').onclick = () => { audio.paused ? audio.play() : audio.pause(); updateUi(); };
+  $('#plToggle').onclick = toggle;
   $('#plPrev').onclick = () => step(-1);
   $('#plNext').onclick = () => step(1);
   $('#plProg').oninput = e => { if (audio.duration) audio.currentTime = audio.duration * e.target.value / 100; };
@@ -328,7 +346,7 @@ audio.addEventListener('pause', updateUi);
 
 // ---------- شاشة القفل ----------
 let label = '', quiet = 0;
-const KEYS = { play: () => audio.play().catch(() => {}), pause: () => audio.pause(), next: () => $('#plNext')?.click(), prev: () => $('#plPrev')?.click(), stop: () => stop() };
+const KEYS = { play: () => { if (broke || audio.error) retry(); else audio.play().catch(failed); }, pause: () => audio.pause(), next: () => $('#plNext')?.click(), prev: () => $('#plPrev')?.click(), stop: () => stop() };
 function tell(on) {
   const it = queue[qi]; if (!it) return; const n = SURAHS[(it.bism ? it.forS : it.s) - 1];
   playing(it.s ? { title: `سورة ${n || ''}${it.a && !it.bism ? `، الآية ${arNum(it.a)}` : ''}`, sub: getReciter().name, on } : { title: label || 'مشكاة الهدى', sub: 'مشكاة الهدى', on }, KEYS);
@@ -342,7 +360,7 @@ export function playUrl(url, label_ = '') {
   opts.mode = 'surah'; label = label_;
   queue = [{ s: 0, a: 0, url }]; qi = 0;
   audio.src = url;
-  audio.play().catch(() => toast('تعذّر التشغيل'));
+  audio.play().catch(failed);
   show();
   const now = $('#plNow'); if (now) now.textContent = label_;
 }

@@ -57,7 +57,7 @@ export async function mount(view, ctx) {
     const m1 = ctx.arg.match(/^p(\d+)$/), m2 = ctx.arg.match(/^(\d+):(\d+)$/);
     if (ctx.arg === 'recite') { page = store.get('lastPage', 1); }
     else if (m1) page = clamp(+m1[1], 1, 604);
-    else if (m2) { const s = +m2[1], a = +m2[2]; page = pj[s - 1]?.[a - 1]?.[0] || 1; sel = { s, a }; }
+    else if (m2) { const s = +m2[1], a = +m2[2]; if (pj[s - 1]?.[a - 1]) { page = pj[s - 1][a - 1][0]; sel = { s, a }; } }
   }
 
   document.body.classList.add('mz-on');
@@ -267,7 +267,7 @@ export async function mount(view, ctx) {
         <button class="btn sm" id="sBm">${icon('bookmark')}<span>علامة</span></button>
         <button class="btn sm ${isG ? 'on-green' : ''}" id="sGreen" aria-pressed="${isG}">${isG ? `${icon('check')}<span>ملوّنة بالأخضر</span>` : `${icon('paint')}<span>تلوين بالأخضر</span>`}</button></div>
       <details class="mz-gr"><summary>تلوين مقطع من السورة</summary>
-      <div class="row small" id="sGreenRange" style="margin-bottom:8px"><span class="muted">تلوين مقطع: من هذه الآية إلى آية</span><input type="number" id="sGTo" min="${a}" max="${sur.ayahs}" value="${Math.min(sur.ayahs, a + 4)}" style="width:80px"><button class="btn sm" id="sGGo">لوّن المقطع</button><button class="btn sm ghost" id="sGClr">إزالة تلوين السورة</button></div>
+      <div class="row small" id="sGreenRange" style="margin-bottom:8px"><span class="muted">تلوين مقطع: من هذه الآية إلى آية</span><input type="text" data-num autocomplete="off" inputmode="numeric" id="sGTo" min="${a}" max="${sur.ayahs}" value="${Math.min(sur.ayahs, a + 4)}" style="width:80px"><button class="btn sm" id="sGGo">لوّن المقطع</button><button class="btn sm ghost" id="sGClr">إزالة تلوين السورة</button></div>
       </details>
       <div class="tabs">${tabs.map(([id, n]) => `<button data-tab="${id}" class="${st.tab === id ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
       <div id="sBody"></div>`;
@@ -338,10 +338,10 @@ export async function mount(view, ctx) {
     const max = meta.surahs[s - 1].ayahs;
     return `<label class="field">${esc(t('reciter'))}<select id="rcSel">${P.reciters.map(r => `<option value="${r.id}" ${r.id === P.currentReciter() ? 'selected' : ''}>${esc(r.name)}${r.ayah || r.timed ? '' : ' (سور كاملة)'}</option>`).join('')}</select></label>
       <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:8px">
-        <label class="field">${esc(t('from'))} ${esc(t('ayah'))}<input type="number" id="rcFrom" min="1" max="${max}" value="${a}"></label>
-        <label class="field">${esc(t('to'))} ${esc(t('ayah'))}<input type="number" id="rcTo" min="1" max="${max}" value="${Math.min(max, a + 4)}"></label>
-        <label class="field">تكرار كل آية<input type="number" id="rcRep" min="1" max="20" value="${store.get('rcRep', 1)}"></label>
-        <label class="field">تكرار المدى<input type="number" id="rcRR" min="1" max="20" value="${store.get('rcRR', 1)}"></label>
+        <label class="field">${esc(t('from'))} ${esc(t('ayah'))}<input type="text" data-num autocomplete="off" inputmode="numeric" id="rcFrom" min="1" max="${max}" value="${a}"></label>
+        <label class="field">${esc(t('to'))} ${esc(t('ayah'))}<input type="text" data-num autocomplete="off" inputmode="numeric" id="rcTo" min="1" max="${max}" value="${Math.min(max, a + 4)}"></label>
+        <label class="field">تكرار كل آية<input type="text" data-num autocomplete="off" inputmode="numeric" id="rcRep" min="1" max="20" value="${store.get('rcRep', 1)}"></label>
+        <label class="field">تكرار المدى<input type="text" data-num autocomplete="off" inputmode="numeric" id="rcRR" min="1" max="20" value="${store.get('rcRR', 1)}"></label>
       </div>
       <div class="row" style="margin-top:10px">
         <button class="btn primary" id="rcGo">${icon('play')}<span>تشغيل المدى</span></button>
@@ -478,7 +478,7 @@ export async function mount(view, ctx) {
 
   // ---------- الفهرس والبحث والخيارات ----------
   function index() {
-    let tab = 'sur'; const m = modal('الفهرس', `<div class="mzi-go"><input type="number" id="mziP" min="1" max="604" inputmode="numeric" placeholder="رقم الصفحة" aria-label="رقم الصفحة"><button class="btn primary" id="mziG">اذهب</button></div><div class="seg mzi-t"><button data-t="sur">السور</button><button data-t="juz">الأجزاء</button><button data-t="bm">العلامات</button></div><div class="mzi" id="mzi" data-sura></div>`, { wide: true });
+    let tab = 'sur'; const m = modal('الفهرس', `<div class="mzi-go"><input type="text" data-num autocomplete="off" id="mziP" min="1" max="604" inputmode="numeric" placeholder="رقم الصفحة" aria-label="رقم الصفحة"><button class="btn primary" id="mziG">اذهب</button></div><div class="seg mzi-t"><button data-t="sur">السور</button><button data-t="juz">الأجزاء</button><button data-t="bm">العلامات</button></div><div class="mzi" id="mzi" data-sura></div>`, { wide: true });
     m.el.classList.add('mzi-w'); const cs = firstOf(page)[2], paint = () => {
       $$('.mzi-t button', m.el).forEach(b => b.classList.toggle('on', b.dataset.t === tab)); const bm = store.get('bookmarks', []);
       $('#mzi', m.el).innerHTML = tab === 'sur' ? meta.surahs.map(x => `<button data-p="${x.page}" class="${x.n === cs ? 'on' : ''}"><i>${arNum(x.n)}</i><span><b>${esc(SURAHS[x.n - 1])}</b><small>${arNum(x.ayahs)} آية</small></span><em>${arNum(x.page)}</em></button>`).join('')

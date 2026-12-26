@@ -24,7 +24,7 @@ export const KIDS = ['kids', 'kids', 'kids', 'ركن الأطفال', 'لأبن�
 export const img = (k, s = '') => `assets/ui/${k}${s}.webp`;
 
 // رقم الفتحة: يزيد مع كل فتح، ومع كل رجوع إلى التطبيق بعد دقيقة فأكثر
-let n = store.get('promoN', -1) + 1, left = 0; store.set('promoN', n);
+let n = (Math.max(-1, Math.floor(+store.get('promoN', -1))) || 0) + 1, left = 0; store.set('promoN', n);
 const subs = new Set(); export const onTurn = (f) => { subs.add(f); return () => subs.delete(f); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { left = Date.now(); return; } if (left && Date.now() - left > 60000) { n++; store.set('promoN', n); subs.forEach(f => f()); } });
 

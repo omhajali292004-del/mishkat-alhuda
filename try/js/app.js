@@ -240,7 +240,7 @@ async function route() {
   if (typeof cleanup === 'function') { try { cleanup(); } catch {} }
   cleanup = null;
   // كل فتح له صفحته، فما تأخر تحميله من قسم سابق لا يظهر فوق القسم الجديد
-  const old = $('#view'), view = old.cloneNode(false); old.replaceWith(view); $$('.modal-wrap').forEach(m => m.remove());
+  const old = $('#view'), view = old.cloneNode(false); old.replaceWith(view); $$('.modal-wrap').forEach(m => m._close ? m._close() : m.remove());
   closeNav(); closeSettings();
   markNav();
   document.body.dataset.route = id; $('#repFoot').hidden = id === 'home' || id === 'mushaf' || id === 'sim3d';
@@ -308,6 +308,7 @@ async function renderHome(view) {
   deal(); const offTurn = onTurn(() => { if (box.isConnected) deal(); });
   let clock = null;
   import('./modules/times.js').then(m => {
+    if (clock === -1) return;
     const paint = () => {
       const box = $('#homeNext'); if (!box) { clearInterval(clock); return; }
       const sum = m.nextPrayerSummary(), day = m.dayTimes();
@@ -317,7 +318,7 @@ async function renderHome(view) {
     };
     paint(); clock = setInterval(paint, 20000);
   }).catch(() => {});
-  return offTurn;
+  return () => { offTurn(); clearInterval(clock); clock = -1; };
 }
 // ---------- ما لا يعمل دون نت يخفت لونه ----------
 let dimSet = {};

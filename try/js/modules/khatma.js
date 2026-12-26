@@ -62,9 +62,9 @@ export async function mount(view) {
     box.innerHTML = `<h2 class="mt-h">في كم تختم؟</h2>
       <div class="kh-pre">${PRESETS.map(([d, a, b]) => `<button data-d="${d}"><b>${a}</b><small>${b}</small></button>`).join('')}</div>
       <details class="card kh-cus"><summary>مدة أو صفحات أخرى</summary><div class="grid">
-          <label class="field">عدد الأيام<input type="number" id="kDays" min="1" max="365" value="30" inputmode="numeric"></label>
-          <label class="field">من صفحة<input type="number" id="kFrom" min="1" max="604" value="1" inputmode="numeric"></label>
-          <label class="field">إلى صفحة<input type="number" id="kTo" min="1" max="604" value="604" inputmode="numeric"></label>
+          <label class="field">عدد الأيام<input type="text" data-num autocomplete="off" id="kDays" min="1" max="365" value="30" inputmode="numeric"></label>
+          <label class="field">من صفحة<input type="text" data-num autocomplete="off" id="kFrom" min="1" max="604" value="1" inputmode="numeric"></label>
+          <label class="field">إلى صفحة<input type="text" data-num autocomplete="off" id="kTo" min="1" max="604" value="604" inputmode="numeric"></label>
           <label class="field">تاريخ البدء<input type="date" id="kDate" value="${todayKey()}"></label></div>
         <p class="muted" id="kPreview"></p><button class="btn primary" id="kStart">ابدأ الختمة</button></details>
       <p class="small muted">عن عبد الله بن عمرو رضي الله عنهما أن النبي ﷺ قال له: «اقرأ القرآن في كل شهر»، ثم رخّص له فيما هو أسرع من ذلك (متفق عليه).</p>`;

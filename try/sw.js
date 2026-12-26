@@ -1,5 +1,5 @@
 // عامل الخدمة: يجعل النواة والبيانات المحلية متاحة دون اتصال
-const CORE = 'mishkat-try-v77';
+const CORE = 'mishkat-try-v79';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/main.css', 'css/grand.css',
   'assets/icon.svg', 'assets/fonts/amiri-400.woff2', 'assets/fonts/amiri-700.woff2', 'assets/fonts/amiri-l400.woff2', 'assets/fonts/amiri-l700.woff2',
@@ -48,7 +48,7 @@ self.addEventListener('fetch', e => {
   if (/\/(assets\/(models|env|data|kids)|data\/hadith)\//.test(url.pathname) && !ASSETS.some(a => a !== './' && url.pathname.endsWith('/' + a))) return;
   // الملفات المحلية: الشبكة أولاً ثم الذاكرة (لتصل التحديثات)، والخطوط والمكتبات الخارجية: الذاكرة أولاً
   if (url.origin === location.origin) {
-    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { const cp = r.clone(); caches.open(CORE).then(c => c.put(e.request, cp)); return r; }).catch(() => caches.match(e.request)));
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { const cp = r.clone(); caches.open(CORE).then(c => c.put(e.request, cp)); return r; }).catch(() => caches.match(e.request).then(h => h || caches.match(e.request, { ignoreSearch: true })).then(h => h || (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
   } else if (/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/.test(url.host) && !/\.mp3$/.test(url.pathname)) {
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => { const cp = r.clone(); caches.open('mishkat-ext-v1').then(c => c.put(e.request, cp)); return r; })));
   }

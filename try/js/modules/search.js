@@ -208,6 +208,6 @@ export async function mount(view) {
 
   syncUI();
   run();
-  setTimeout(() => $('#sQ').focus({ preventScroll: true }), 50);
+  setTimeout(() => $('#sQ')?.focus({ preventScroll: true }), 50);
   return () => { token++; };
 }

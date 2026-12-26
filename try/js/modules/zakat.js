@@ -24,19 +24,19 @@ export async function mount(view) {
     <form class="card" id="zForm" autocomplete="off">
       <h3>الأثمان وعروض التجارة</h3>
       <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))">
-        ${F.map(([k, l, ty, d]) => `<label class="field">${esc(l)}<input id="z_${k}" ${ty === 'num' ? 'type="number" min="0" step="any" inputmode="decimal"' : 'type="text"'} value="${esc(v[k] ?? d ?? '')}"></label>`).join('')}
+        ${F.map(([k, l, ty, d]) => `<label class="field">${esc(l)}<input id="z_${k}" ${ty === 'num' ? 'type="text" data-num autocomplete="off" min="0" step="any" inputmode="decimal"' : 'type="text"'} value="${esc(v[k] ?? d ?? '')}"></label>`).join('')}
       </div>
       <label class="row small"><input type="checkbox" id="z_jew" ${v.jewelryUse ? 'checked' : ''}> الذهب المذكور حُليّ مُعدّ للاستعمال</label>
       <h3>الزروع والثمار</h3>
       <div class="grid" style="grid-template-columns:1fr 1fr">
-        <label class="field">المحصول (كغ)<input id="z_crops" type="number" min="0" value="${v.crops}"></label>
+        <label class="field">المحصول (كغ)<input id="z_crops" type="text" data-num autocomplete="off" inputmode="numeric" min="0" value="${v.crops}"></label>
         <label class="field">طريقة السقي<select id="z_irr"><option value="10">بلا كلفة (مطر/أنهار): العُشر</option><option value="5">بكلفة (آلات/نضح): نصف العُشر</option><option value="7.5">مختلط مناصفة: ثلاثة أرباع العُشر</option></select></label>
       </div>
       <h3>بهيمة الأنعام السائمة</h3>
       <div class="grid" style="grid-template-columns:repeat(3,1fr)">
-        <label class="field">الإبل<input id="z_camels" type="number" min="0" value="${v.camels}"></label>
-        <label class="field">البقر<input id="z_cattle" type="number" min="0" value="${v.cattle}"></label>
-        <label class="field">الغنم<input id="z_sheep" type="number" min="0" value="${v.sheep}"></label>
+        <label class="field">الإبل<input id="z_camels" type="text" data-num autocomplete="off" inputmode="numeric" min="0" value="${v.camels}"></label>
+        <label class="field">البقر<input id="z_cattle" type="text" data-num autocomplete="off" inputmode="numeric" min="0" value="${v.cattle}"></label>
+        <label class="field">الغنم<input id="z_sheep" type="text" data-num autocomplete="off" inputmode="numeric" min="0" value="${v.sheep}"></label>
       </div>
     </form>
     <div>
@@ -71,7 +71,9 @@ export async function mount(view) {
     base = Math.max(0, base - v.debts);   // الدين يمنع الزكاة بقدره
     const N2 = [GOLD_NISAB * v.gp, SILVER_NISAB * v.sp].filter(x => x > 0), nisab = N2.length ? Math.min(...N2) : 0;   // الأحظّ للفقراء
     const priced = N2.length > 0;
-    const due = priced && base >= nisab ? base * 0.025 : 0;
+    // ما أُدخل وزنه بلا سعر لا يُحسب، فننبّه ولا نحكم على مال ناقص
+    const need = [!v.jewelryUse && pureGold > 0 && !v.gp && 'الذهب', v.silver > 0 && !v.sp && 'الفضة'].filter(Boolean);
+    const due = priced && !need.length && base >= nisab ? base * 0.025 : 0;
     const f = (n) => arNum(n.toLocaleString('en', { maximumFractionDigits: 2 }));
 
     const cropDue = v.crops >= CROP_NISAB ? v.crops * (+v.irr) / 100 : 0;
@@ -79,14 +81,14 @@ export async function mount(view) {
 
     $('#zOut').innerHTML = `
       <h3>النتيجة</h3>
-      ${!priced ? `<div class="warn">أدخل سعر غرام الذهب أو الفضة لحساب النصاب.</div>` : ''}
+      ${need.length ? `<div class="warn">${need.length > 1 ? 'أدخل سعر غرام الذهب وسعر غرام الفضة' : need[0] === 'الذهب' ? 'أدخل سعر غرام الذهب' : 'أدخل سعر غرام الفضة'} حتى تُحسب قيمة ما أدخلته.</div>` : !priced ? `<div class="warn">أدخل سعر غرام الذهب أو الفضة لحساب النصاب.</div>` : ''}
       <table><tbody>
         <tr><td>وعاء الزكاة النقدي</td><td><b>${f(base)}</b> ${esc(cur)}</td></tr>
         <tr><td>منه: قيمة الذهب الخالص (${f(pureGold)} غ)</td><td>${f(goldVal)}</td></tr>
         <tr><td>النصاب الحالي</td><td>${f(nisab)} ${esc(cur)}</td></tr>
-        <tr><td>بلغ النصاب؟</td><td>${priced ? (base >= nisab ? 'نعم' : 'لا') : '—'}</td></tr>
+        <tr><td>بلغ النصاب؟</td><td>${priced && !need.length ? (base >= nisab ? 'نعم' : 'لا') : '—'}</td></tr>
       </tbody></table>
-      <div class="stat-big" style="margin:12px 0">${f(due)} <small style="font-size:18px">${esc(cur)}</small></div>
+      <div class="stat-big" style="margin:12px 0">${need.length ? '—' : `${f(due)} <small style="font-size:18px">${esc(cur)}</small>`}</div>
       <p class="muted small">زكاة الأثمان وعروض التجارة (2.5%)</p>
       ${v.jewelryUse ? `<p class="note small">الذهب المذكور حُليّ مباح معدّ للاستعمال، فلا زكاة فيه، ولم يدخل في الحساب.</p>` : ''}
       <h3>الزروع</h3><p>${v.crops ? (cropDue ? `الواجب: <b>${f(cropDue)} كغ</b> (${arNum(v.irr)}%)` : `لم يبلغ النصاب (≈${arNum(CROP_NISAB)} كغ)`) : '—'}</p>

@@ -589,7 +589,7 @@ button.hm-r { width: 100%; border: 0; border-bottom: 1px solid var(--line); back
 .sim-nt { z-index: 10050; } .sim-nt .modal { max-width: 440px; } .sim-nt .modal-body p { margin: 0 0 16px; font-size: 17px; line-height: 1.95; } .sim-nt .btn { width: 100%; min-height: 50px; justify-content: center; }
 @media (max-width: 520px) { .sim-play { gap: 6px; } .sim-play #sReplay span, .sim-play #sPlay span { display: none; } .sim-play .btn { min-width: 48px; padding-inline: 10px; white-space: nowrap; } .sim-play #sPrev, .sim-play #sNext { flex: 1 1 auto; } .sim-play select { flex: 0 0 66px; padding-inline: 8px; } }
 .sim-mm { margin: 8px 0; padding: 8px 13px; border-radius: 12px; background: color-mix(in srgb, #2f7fb8 13%, transparent); border-inline-start: 4px solid #2f7fb8; font-size: 14.5px; line-height: 1.8; } .sn-d .sim-mm { background: rgb(120 185 230 / .16); border-color: #8cc4ea; }
-@media (max-width: 340px) { .sn-c { gap: 4px; } .sn-c button { padding-inline: 7px; min-width: 0; } }
+@media (max-width: 385px) { .sn-c { gap: 4px; } .sn-c button { padding-inline: 7px; min-width: 0; } }
 
 /* اختيار القارئ */
 .player button.now { border: 0; background: none; padding: 4px 8px; border-radius: 14px; font: inherit; font-weight: 700; color: inherit; cursor: pointer; min-height: 48px; } .player button.now:active { background: color-mix(in srgb, var(--accent) 16%, transparent); } .player .now small .i { width: 15px; height: 15px; vertical-align: -2px; }

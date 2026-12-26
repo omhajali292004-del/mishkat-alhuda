@@ -57,7 +57,7 @@ export async function mount(view) {
     <aside class="card tsb-side">
       <h3>الهدف</h3>
       <div class="chips" id="tGoals">${GOALS.map(g => `<button class="chip" data-g="${g}">${g ? arNum(g) : 'مفتوح'}</button>`).join('')}
-        <label class="row small">مخصص <input type="number" id="tGoalC" min="1" max="100000" style="width:90px"></label></div>
+        <label class="row small">مخصص <input type="text" data-num autocomplete="off" inputmode="numeric" id="tGoalC" min="1" max="100000" style="width:90px"></label></div>
       <label class="switch" style="margin-top:10px"><input type="checkbox" id="tSeq"> <span>تسبيح دبر الصلاة (٣٣ + ٣٣ + ٣٣ + تمام المئة)</span></label>
       <h3 style="margin-top:16px">الذكر</h3>
       <div class="tsb-list" id="tList"></div>
